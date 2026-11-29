@@ -1,0 +1,1513 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mojave-harness · 本机 Agent</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('mh-theme2')||'light';}catch(e){}</script>
+<!-- 绿色鲸鱼：官方 DeepSeek Harness 的鲸鱼轮廓改色；ICO/PNG 给 Mojave Safari 兜底 -->
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<style>
+  :root{--bg:#0f1218;--panel:#171c25;--line:#2a3240;--fg:#e6e9ef;--dim:#8b97a8;--acc:#5ee2a0;--warn:#ffb454;--err:#ff7a7a;--blue:#7aa7ff;--purple:#c9a2ff;--wdsoft:#131a24}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;height:100vh;display:flex;flex-direction:column}
+  header{display:flex;align-items:stretch;padding:0;border-bottom:1px solid var(--line);background:var(--panel);min-height:41px;flex-shrink:0}
+  /* 应用名占满侧栏宽度并居中；token 条 / 状态 / 按钮整体右移到侧栏宽度的右边 */
+  .hbrand{width:247px;flex-shrink:0;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:600;white-space:nowrap;letter-spacing:.2px}
+  .brandlogo{width:20px;height:20px;display:block;flex-shrink:0}
+  .hmain{flex:1;min-width:0;display:flex;align-items:center;gap:9px;padding:7px 13px;flex-wrap:wrap}
+  .bar{width:90px;height:5px;background:#222a36;border-radius:3px;overflow:hidden;flex-shrink:0}
+  .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+  .status{flex:1;min-width:100px;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tok{font-size:11px;color:var(--blue);white-space:nowrap}
+  button{cursor:pointer;border:1px solid var(--line);background:#222b38;color:var(--fg);border-radius:6px;padding:5px 9px;font-size:12px;font-family:inherit}
+  button:hover:not(:disabled){border-color:var(--acc)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:var(--acc);color:#08201a;border-color:var(--acc);font-weight:600}
+  button.danger{color:var(--err);border-color:#5c3030;background:#2a1a1a}
+  button.ghost{background:transparent}
+  button.tiny{padding:2px 6px;font-size:11px}
+  main{flex:1;display:flex;min-height:0}
+  /* 会话列：#log 与 footer 是兄弟、同一个 flex 列，footer 不再 fixed 压住内容 */
+  .chatcol{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;position:relative}
+  aside{width:247px;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;flex-shrink:0}
+  .ashead{padding:9px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+  .ashead button{width:100%;text-align:center;padding:6px 8px;font-size:13px;font-weight:600;line-height:1.35;font-family:inherit}
+  .ashead button .ico{font-size:13px;line-height:1;vertical-align:-1px}
+  .ashead button.nav{background:transparent}
+  .ashead button.nav.on{background:#24303f;border-color:var(--acc);color:var(--acc)}
+  #fileInput{display:none}
+  #btnAttach{width:100%;height:auto;flex:1;padding:0;font-size:19px;line-height:1}
+  #sessions{overflow-y:auto;overflow-x:hidden;flex:1;padding:6px}
+  .daygroup{position:sticky;top:0;z-index:1;background:var(--panel);font-size:10px;letter-spacing:.6px;color:#6c7888;padding:9px 9px 4px}
+  .sitem{padding:8px 9px;border-radius:6px;cursor:pointer;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--dim)}
+  .sitem:hover{background:#202837;color:var(--fg)}
+  .sitem.on{background:#24303f;color:var(--fg)}
+  .sitem span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sitem b{font-weight:400;color:#6c7888;font-size:11px}
+  .sitem b:hover{color:var(--err)}
+  .sitem .ren{font-size:10px;color:#6c7888;opacity:0;flex-shrink:0}
+  .sitem:hover .ren{opacity:1}
+  .sitem .ren:hover{color:var(--acc)}
+  .sitem input{flex:1;min-width:0;background:#0f131b;color:var(--fg);border:1px solid var(--acc);border-radius:4px;padding:2px 5px;font:inherit;font-size:12px}
+  .sitem .exp{font-size:11px;opacity:0;flex-shrink:0}
+  .sitem:hover .exp{opacity:1}
+  .sitem .exp:hover{color:var(--acc)}
+  .sitem .del{font-size:11px;opacity:0;flex-shrink:0}
+  .sitem:hover .del{opacity:1}
+  .sitem .del:hover{color:var(--err)}
+  .asfoot{padding:8px;border-top:1px solid var(--line);font-size:11px;color:var(--dim)}
+  #log{flex:1;min-height:0;overflow:auto;padding:16px 18px 20px;scroll-behavior:smooth}
+  /* 管理页（记忆 / 技能）与会话区互斥 */
+  #panelView{display:none;flex:1;min-width:0;overflow:auto;padding:18px 22px 40px}
+  body[data-view="panel"] #log,body[data-view="panel"] footer{display:none}
+  body[data-view="panel"] #panelView{display:block}
+  .pv{max-width:900px;margin:0 auto}
+  .pv h2{font-size:17px;margin:0 0 4px}
+  .pv .pvsub{font-size:11px;color:var(--dim);margin:0 0 16px;line-height:1.7}
+  .libwrap{display:flex;gap:14px;align-items:flex-start}
+  .liblist{width:230px;flex-shrink:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .liblist .lh{padding:7px 9px;font-size:11px;color:var(--dim);background:#1b222d;border-bottom:1px solid var(--line);display:flex;gap:6px}
+  .libitem{padding:8px 9px;font-size:12px;cursor:pointer;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px}
+  .libitem:last-child{border-bottom:0}
+  .libitem:hover{background:#202837}
+  .libitem.on{background:#24303f;color:var(--acc)}
+  .libitem span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .libitem b{opacity:0;font-weight:400}
+  .libitem:hover b{opacity:1}
+  .libitem b:hover{color:var(--err)}
+  .libedit{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+  .libedit input[type=text]{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;font:inherit;font-size:12px}
+  .libedit textarea{height:520px;flex:none;font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre;overflow:auto}
+  .libedit.mem textarea{height:576px}     /* 记忆：约 30 行，带滚动条 */
+  .libedit.skill textarea{height:518px}   /* 技能 SKILL.md：约 27 行 */
+  .libedit .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .libedit .row .note{flex:1}
+  .libhint{font-size:11px;color:var(--dim);line-height:1.7;border:1px dashed var(--line);border-radius:8px;padding:10px 12px}
+  /* 一轮的中间过程整体折叠：正文只留用户问题与 Agent 回答 */
+  details.steps{border:1px solid var(--line);border-radius:9px;margin:0 0 12px;background:#141821;overflow:hidden}
+  details.steps>summary{cursor:pointer;list-style:none;padding:7px 11px;font-size:11px;color:var(--dim);background:#1b222d;display:flex;align-items:center;gap:8px;user-select:none}
+  details.steps>summary::-webkit-details-marker{display:none}
+  details.steps>summary::before{content:'▸';font-size:12px;color:var(--acc);transition:transform .15s}
+  details.steps[open]>summary::before{transform:rotate(90deg)}
+  details.steps>summary:hover{color:var(--fg)}
+  details.steps .stepsbody{padding:8px 8px 2px}
+  details.steps .stepsbody .card{margin:0 0 8px}
+  details.steps .stepsbody details.thought{margin:0 0 8px}
+  /* 会话正文里的常驻附件清单，切换会话也不消失 */
+  /* 附件清单常驻页面右下空白（footer 上方），不再插在会话顶部 */
+  .sessionfiles{position:fixed;right:18px;bottom:calc(var(--footer-h, 170px) + 16px);z-index:6;width:min(238px,22vw);max-height:42vh;overflow:auto;
+    border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:var(--panel);font-size:11px;box-shadow:0 8px 26px rgba(0,0,0,.35)}
+  .sessionfiles .sfh{color:var(--dim);letter-spacing:.5px;margin-bottom:6px}
+  .sessionfiles .sfitem{display:flex;gap:8px;align-items:center;padding:2px 0}
+  .sessionfiles .sfitem a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sessionfiles .sfitem b{cursor:pointer;font-weight:400;color:var(--dim)}
+  .sessionfiles .sfitem b:hover{color:var(--err)}
+  .wrap{max-width:900px;margin:0 auto}
+  /* 消息分层：外框一律等宽（铺满 wrap），只有内部文字对齐与配色不同 */
+  .msg{width:100%;max-width:100%;margin:0 0 12px;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel);word-break:break-word;white-space:pre-wrap}
+  .msg.user{background:#1c2a3c;border-color:#38557e}
+  .msg.assistant{background:#15251d;border-color:#2e5b45;white-space:normal}
+  .msg.user .body{text-align:right}
+  .msg.assistant .body{text-align:left;white-space:normal}
+  .msg .who{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:1px;color:var(--dim);text-transform:uppercase;margin-bottom:5px}
+  .msg.user .who{color:#8fb6ff;justify-content:flex-end}
+  .msg.user .who time{margin-left:8px}
+  .msg.assistant .who{color:var(--acc)}
+  .msg .who time{margin-left:auto;letter-spacing:0;text-transform:none;font-size:10px;color:#6c7888;font-weight:400;white-space:nowrap}
+  /* Markdown 渲染（纯前端、零依赖、先转义再渲染） */
+  .md p{margin:0 0 8px}.md p:last-child{margin-bottom:0}
+  .md h1,.md h2,.md h3,.md h4,.md h5,.md h6{margin:12px 0 7px;line-height:1.35;font-weight:600}
+  .md h1{font-size:19px}.md h2{font-size:17px}.md h3{font-size:15px}
+  .md h4,.md h5,.md h6{font-size:14px;color:var(--dim)}
+  .md h1:first-child,.md h2:first-child,.md h3:first-child{margin-top:0}
+  .md ul,.md ol{margin:0 0 8px;padding-left:22px}
+  .md li{margin:2px 0}
+  .md blockquote{margin:0 0 8px;padding:2px 10px;border-left:3px solid #3d4a60;color:var(--dim)}
+  .md hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+  .md code{background:#0d131b;border:1px solid #2a3240;border-radius:3px;padding:1px 4px;font:12px/1.5 ui-monospace,Menlo,monospace;color:#ffd9a0}
+  .md pre{margin:0 0 10px;padding:10px 12px;background:#0d131b;border:1px solid #2a3240;border-radius:6px;overflow:auto}
+  .md pre code{background:none;border:0;padding:0;color:#cbd5e1;font:12px/1.55 ui-monospace,Menlo,monospace;white-space:pre}
+  .md table{border-collapse:collapse;width:100%;margin:8px 0;font-size:12px}
+  .md th,.md td{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+  .md th{background:#1c2531;color:var(--fg);font-weight:600}
+  .md a{color:var(--blue)}
+  .md strong{color:#fff}.md em{color:var(--dim)}
+  /* 中间过程卡片：标题行内放复制按钮，不再单独占一行 */
+  .card{border:1px solid var(--line);border-left:3px solid #3d4a60;border-radius:8px;margin:0 0 10px;overflow:hidden;background:#141821}
+  .card .t{padding:6px 10px;font-size:11px;color:var(--dim);background:#1b222d;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:nowrap}
+  .card .t .ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:1}
+  .card .t .tt{font-size:10px;color:#5f6b7c;white-space:nowrap}
+  .card .t .tfill{flex:1;min-width:4px}
+  .card .t .tacts{display:flex;gap:6px;align-items:center;flex-shrink:0}
+  .card .t button{padding:1px 6px;font-size:10px}
+  .card .t a.dl{font-size:10px;white-space:nowrap}
+  .card pre{margin:0;padding:9px 11px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all;color:#cbd5e1;max-height:340px;overflow:auto}
+  .card.warn{border-color:#6a5326;border-left-color:var(--warn)}.card.warn .t{background:#2a2316;color:var(--warn)}
+  .card.forced{border-color:#7a3030;border-left-color:var(--err);background:#1e1517}.card.forced .t{background:#33191d;color:var(--err)}
+  .card.err{border-color:#5c3030;border-left-color:var(--err)}.card.err .t{color:var(--err)}
+  .card.ok{border-color:#28513f;border-left-color:var(--acc)}
+  .card .acts{padding:7px 10px;display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid var(--line);align-items:center}
+  .chip{font-size:10px;padding:1px 6px;border-radius:4px;background:#263244;color:var(--blue);white-space:nowrap}
+  .chip.red{background:#3a2020;color:var(--err)}
+  .chip.green{background:#1e3329;color:var(--acc)}
+  /* 审批徽标：中间过程折叠后，仍能一眼看到本轮有无审批、结果如何 */
+  .apbadge{font-size:10px;padding:1px 7px;border-radius:9px;white-space:nowrap;background:#263244;color:var(--blue)}
+  .apbadge.warn{background:#3a3018;color:var(--warn)}
+  .apbadge.bad{background:#3a2020;color:var(--err)}
+  .apbadge.ok{background:#1e3329;color:var(--acc)}
+  /* 审批卡放在折叠盒之外：done 收起过程后，按钮 / 状态 / 黄红边框依然常驻 */
+  .approval-card{margin:0 0 12px}
+  .approval-card .acts{padding:7px 10px}
+  .note{font-size:11px;color:var(--dim);padding:5px 0}
+  .oktext{color:var(--acc)}.errtext{color:var(--err)}
+  .d-add{color:#7ee2a7}.d-del{color:#ff9a9a}.d-hunk{color:var(--purple)}
+  details.thought{margin:0 0 10px;border:1px dashed #39445a;border-radius:8px;padding:7px 10px;color:#9aa7bb;font-size:12px}
+  details.thought summary{cursor:pointer;color:var(--blue)}
+  /* footer 右侧留 15px，避免压住页面滚动条 */
+  /* 工作目录行 + 输入框作为一个不透明整体，天然占据自己的高度，绝不遮挡会话 */
+  footer{position:static;flex-shrink:0;padding:10px 14px 14px;background:var(--bg)}
+  .fbox{max-width:900px;margin:0 auto}
+  .wdbar{display:flex;align-items:center;gap:8px;margin-bottom:7px;font-size:11px;color:var(--dim)}
+  .wdbar .wdlabel{color:var(--acc);white-space:nowrap;flex-shrink:0}
+  .wdbar input{flex:1;min-width:0;background:#141a24;color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:4px 8px;font:inherit;font-size:11px;outline:none}
+  .wdbar input:focus{border-color:var(--acc)}
+  .wdbar input:disabled{opacity:.7;cursor:not-allowed}
+  .wdbar .wdpick{height:26px;padding:0 9px;font-size:11px;flex-shrink:0}
+  .fwrap{display:flex;gap:8px;width:100%;align-items:stretch}
+  .fbtns{display:flex;flex-direction:column;gap:8px;width:76px;height:104px;flex-shrink:0}
+  .fbtns button{flex:1;width:100%;height:auto;padding:0;font-size:13px}
+  textarea{flex:1;resize:none;height:104px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;outline:none}
+  textarea:focus{border-color:var(--acc)}
+  .toast{position:fixed;top:58px;left:50%;transform:translateX(-50%) translateY(-10px);background:#1d2a3a;border:1px solid var(--acc);color:var(--fg);padding:8px 16px;border-radius:8px;font-size:12px;opacity:0;pointer-events:none;transition:.2s;z-index:60;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.err{border-color:var(--err);color:#ffd7d7}
+  .overlay{position:fixed;inset:0;background:rgba(4,7,12,.72);display:none;z-index:30}
+  .overlay.on{display:block}
+  .drawer{position:absolute;top:0;right:0;bottom:0;width:min(560px,94vw);background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column}
+  /* v0.5.12：搜索页 ×1.2、规则页 ×1.35，尽量避免表格横向滚动 */
+  .overlay[data-wide="search"] .drawer{width:min(672px,94vw)}
+  .overlay[data-wide="rules"] .drawer{width:min(756px,94vw)}
+  .drawer .dh{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+  .drawer .dh h2{font-size:14px;margin:0;flex:1}
+  .drawer .db{flex:1;overflow:auto;padding:12px 14px}
+  /* 自绘目录选择器：默认打开就是工作区路径，确认按钮是「确定」而不是浏览器的「上传」 */
+  .wddlg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(460px,92vw);max-height:70vh;background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;box-shadow:0 18px 60px rgba(0,0,0,.45);overflow:hidden}
+  .wddlg .dh{padding:11px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+  .wddlg .dh h2{font-size:14px;margin:0;flex:1}
+  .wdpath{font-size:10px;color:var(--dim);padding:8px 14px;border-bottom:1px solid var(--line);word-break:break-all;background:var(--wdsoft)}
+  .wdlist{flex:1;overflow:auto;padding:6px 10px;min-height:120px}
+  .wditem{padding:7px 9px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--fg);display:flex;align-items:center;gap:8px;border:1px solid transparent}
+  .wditem:hover{background:#202837}
+  .wditem.on{background:#24303f;color:var(--acc);border-color:var(--acc)}
+  .wdfoot{display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+  .wdfoot span{flex:1;font-size:11px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wdfoot button{padding:5px 18px}
+  .wdnew{display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--line);background:var(--wdsoft)}
+  .wdnew input{flex:1;min-width:0;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:5px 8px;font:inherit;font-size:12px}
+  .wdnew button{white-space:nowrap;padding:5px 10px}
+  .wdnew .wdhint{font-size:10px;color:var(--dim);white-space:nowrap}
+  .frow{display:flex;align-items:center;gap:8px;margin:0 0 9px;font-size:12px}
+  .frow label{width:190px;color:var(--dim);flex-shrink:0}
+  .frow input[type=text],.frow input[type=password],.frow input[type=number],.frow select{flex:1;min-width:0;background:#0f131b;color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:5px 8px;font:inherit;font-size:12px}
+  .frow input[type=checkbox]{width:auto}
+  .group{margin:0 0 16px;border-bottom:1px solid var(--line);padding-bottom:10px}
+  .group h3{font-size:12px;color:var(--acc);margin:0 0 9px;letter-spacing:.5px}
+  /* v0.5.11 搜索页 */
+  .srchbar{display:flex;gap:8px;margin:0 0 10px}
+  .srchbar input{flex:1;min-width:0}
+  .sgroup{border:1px solid var(--line);border-radius:6px;margin:0 0 9px;overflow:hidden}
+  .sgroup>summary{cursor:pointer;padding:8px 10px;font-size:12px;display:flex;gap:8px;align-items:center;list-style:none}
+  .sgroup>summary::-webkit-details-marker{display:none}
+  .sgroup>summary::before{content:'▸';color:var(--dim);flex-shrink:0}
+  .sgroup[open]>summary::before{content:'▾'}
+  .sgroup>summary .st{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sbody{border-top:1px solid var(--line);padding:3px 10px 7px}
+  .shit{font-size:11px;padding:5px 0;border-bottom:1px dashed var(--line);line-height:1.55;word-break:break-all}
+  .shit:last-child{border-bottom:0}
+  .shit .k{color:var(--blue);margin-right:6px;flex-shrink:0}
+  .shit a{color:var(--fg);text-decoration:none;cursor:pointer}
+  .shit a:hover{color:var(--acc);text-decoration:underline}
+  .sflash{outline:2px solid var(--acc);outline-offset:3px;border-radius:4px}
+  /* 规则页：审批记录复核台（v0.5.12 七列 + 分页） */
+  .rectoolbar{display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap}
+  .rscroll{overflow-y:auto;overflow-x:hidden;max-height:calc(100vh - 220px);border:1px solid var(--line);border-radius:6px}
+  .rectable{min-width:0;width:100%;font-size:11px}
+  /* 7 列：勾选 / 命令 / 系统判断 / 时间 / 人工审批 / AI复核 / 复核理由 */
+  .rectable .rh,.rectable .rr{display:grid;grid-template-columns:26px minmax(0,1.55fr) 92px 104px 84px minmax(0,.85fr) minmax(0,1.1fr);gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line)}
+  .rectable .rh>span,.rectable .rr>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rpage{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:9px 0 0}
+  .rpage .rstat{color:var(--dim);font-size:11px;margin-right:auto}
+  .rpage .rnav{display:flex;gap:8px;align-items:center}
+  .rectable .rh{color:var(--dim);font-weight:600;position:sticky;top:0;background:var(--panel);z-index:1}
+  .rectable .rr:last-child{border-bottom:0}
+  .rectable .rr:hover{background:#202837}
+  .rectable .rr.sel{background:#243247}
+  .rcode{font:11px/1.45 ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rdim{color:var(--dim)}
+  .rlv{font-weight:600}
+  .rlv.forced{color:#f87171}.rlv.approve{color:#fbbf24}.rlv.auto{color:var(--acc)}
+  .rreview{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rreview.has{color:var(--acc)}
+  /* v0.5.12 审批卡 AI 复核：结论与「允许一次/拒绝」同一行、靠右、只一行，平时不显示 */
+  .approval-card .acts{flex-wrap:nowrap}
+  .aireview{display:none;margin-left:auto;flex:0 1 auto;min-width:0;font-size:11px;color:var(--acc);
+            white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .aireview.on{display:inline-block}
+  .aireview.safe{color:var(--acc)}                 /* 安全：绿 */
+  .aireview.danger{color:var(--err)}              /* 危险：红 */
+  .aireview.unsure{color:#f59e0b}                 /* 不确定：橙 */
+  .aireview.err{color:var(--err)}                 /* 复核失败也用红 */
+  .audit-item{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:0 0 8px;font-size:11px}
+  .audit-item .k{color:var(--blue);font-weight:600}
+  .audit-item pre{white-space:pre-wrap;word-break:break-all;margin:5px 0 0;font:11px/1.5 ui-monospace,Menlo,monospace;color:#cbd5e1;max-height:120px;overflow:auto}
+  a{color:var(--blue)}
+  @media(max-width:760px){
+    aside{width:100%;height:92px;border-right:0;border-bottom:1px solid var(--line)}
+    header{flex-direction:column}
+    .hbrand{width:100%;border-right:0;border-bottom:1px solid var(--line);min-height:34px}
+    .hmain{padding:6px 10px}
+    main{flex-direction:column}.ashead{padding:6px;border:0}#sessions{display:flex;overflow-x:auto;padding:4px}
+    .daygroup{display:none}
+    .sitem{flex-shrink:0;max-width:150px}.asfoot{display:none}
+    .fbtns{width:66px}
+    #log{padding:12px 12px 190px}
+    .bar{display:none}
+  }
+  /* ---------------- 白天主题：只换色板，不改任何布局与尺寸 ---------------- */
+  html[data-theme="light"]{
+    --bg:#f4f6f9;--panel:#ffffff;--line:#d9e0e9;--fg:#1e2733;--dim:#667385;
+    --acc:#0f9d58;--warn:#a86400;--err:#c0392b;--blue:#2f6fd0;--purple:#7c4dbd;
+    --wdsoft:#f2f5f9;
+  }
+  html[data-theme="light"] .bar{background:#e3e9f1}
+  html[data-theme="light"] button{background:#eef2f7}
+  html[data-theme="light"] button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+  html[data-theme="light"] button.danger{background:#fbeaea;border-color:#e3b6b6;color:var(--err)}
+  html[data-theme="light"] .sitem:hover{background:#eef2f7}
+  html[data-theme="light"] .sitem.on{background:#e2ecf8;color:#16345c}
+  html[data-theme="light"] .sitem b,html[data-theme="light"] .sitem .ren,
+  html[data-theme="light"] .msg .who time,html[data-theme="light"] .card .t .tt,
+  html[data-theme="light"] .daygroup{color:#7a8698}
+  html[data-theme="light"] .sitem input,html[data-theme="light"] .wdbar input,
+  html[data-theme="light"] .wdnew input,
+  html[data-theme="light"] .frow input[type=text],html[data-theme="light"] .frow input[type=password],
+  html[data-theme="light"] .frow input[type=number],html[data-theme="light"] .frow select{
+    background:#f7f9fc;color:var(--fg)
+  }
+  html[data-theme="light"] .msg.user{background:#e8f0fc;border-color:#c3d7f5}
+  html[data-theme="light"] .msg.assistant{background:#e9f6ee;border-color:#bfe3cf}
+  html[data-theme="light"] .msg.user .who{color:#2f6fd0}
+  html[data-theme="light"] .card{background:#ffffff;border-left-color:#c2cede}
+  html[data-theme="light"] .card .t{background:#f2f5f9}
+  html[data-theme="light"] .card.warn{border-color:#dcc48c;border-left-color:var(--warn)}
+  html[data-theme="light"] .card.warn .t{background:#fbf3df}
+  html[data-theme="light"] .card.forced{background:#fdf0f0;border-color:#e8b7b7;border-left-color:var(--err)}
+  html[data-theme="light"] .card.forced .t{background:#fbe4e4}
+  html[data-theme="light"] .card.err{border-left-color:var(--err)}
+  html[data-theme="light"] .card.ok{border-left-color:var(--acc)}
+  html[data-theme="light"] .card pre,html[data-theme="light"] .md pre code,
+  html[data-theme="light"] .audit-item pre{color:#334155}
+  html[data-theme="light"] .md code{background:#eef2f7;border-color:#d9e0e9;color:#8a4b00}
+  html[data-theme="light"] .md pre,html[data-theme="light"] .card pre{background:#f6f8fb}
+  html[data-theme="light"] .md th{background:#eef2f7}
+  html[data-theme="light"] .md blockquote{border-left-color:#b9c6d8}
+  html[data-theme="light"] .md strong{color:#111827}
+  html[data-theme="light"] .chip{background:#e7eef9}
+  html[data-theme="light"] .chip.red{background:#fbe4e4}
+  html[data-theme="light"] .chip.green{background:#e1f3e8}
+  html[data-theme="light"] .apbadge{background:#e7eef9}
+  html[data-theme="light"] .apbadge.warn{background:#fbf3df;color:#8a6410}
+  html[data-theme="light"] .apbadge.bad{background:#fbe4e4;color:#a32828}
+  html[data-theme="light"] .apbadge.ok{background:#e1f3e8;color:#0b6b3a}
+  html[data-theme="light"] details.thought{border-color:#c2cede;color:#5a6678}
+  html[data-theme="light"] .toast{background:#ffffff;color:var(--fg);box-shadow:0 6px 24px rgba(30,45,70,.18)}
+  html[data-theme="light"] .toast.err{color:#8c2b2b}
+  html[data-theme="light"] .overlay{background:rgba(30,42,60,.42)}
+  html[data-theme="light"] .rectable .rr:hover{background:#eef2f7}
+  html[data-theme="light"] .rectable .rr.sel{background:#e2ecf8}
+  html[data-theme="light"] .rectable .rh{background:#fff}
+  html[data-theme="light"] textarea{background:#fff}
+  html[data-theme="light"] .d-add{color:#0f8a4c}
+  html[data-theme="light"] .d-del{color:#c0392b}
+  html[data-theme="light"] .aitem b,html[data-theme="light"] .attachtitle{color:#7a8698}
+  html[data-theme="light"] .wditem:hover{background:#eef2f7}
+  html[data-theme="light"] .wditem.on{background:#e2f3e9;color:#0b6b3a;border-color:#9fd3b4}
+  html[data-theme="light"] .wddlg{box-shadow:0 18px 60px rgba(30,45,70,.2)}
+  html[data-theme="light"] .ashead button.nav.on{background:#e2f3e9;color:#0b6b3a;border-color:#9fd3b4}
+  html[data-theme="light"] details.steps{background:#fff}
+  html[data-theme="light"] details.steps>summary,html[data-theme="light"] .liblist .lh{background:#f2f5f9}
+  html[data-theme="light"] .libitem:hover{background:#eef2f7}
+  html[data-theme="light"] .libitem.on{background:#e2f3e9}
+  html[data-theme="light"] .libedit textarea,html[data-theme="light"] .libedit input[type=text]{background:#fff}
+  html[data-theme="light"] .sessionfiles{background:#fff;box-shadow:0 8px 26px rgba(30,45,70,.18)}
+  body[data-view="panel"] .sessionfiles{display:none}
+  /* 窄屏没有右侧空白：附件清单回到会话流里 */
+  @media(max-width:1200px){
+    .sessionfiles{position:static;width:auto;max-height:none;box-shadow:none;margin:0 0 12px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="hbrand"><img class="brandlogo" src="/favicon.svg" alt="">mojave-harness</div>
+  <div class="hmain">
+    <div class="bar"><i id="barfill"></i></div>
+    <span class="tok" id="tok">0 tok</span>
+    <div class="status" id="status">就绪</div>
+    <button class="tiny" id="btnTheme" title="切换白天 / 黑夜配色">☀</button>
+    <button class="tiny" id="btnStop" disabled>■ 停止</button>
+    <button class="tiny" id="btnSearch" title="搜索会话标题与对话内容">搜索</button>
+    <button class="tiny" id="btnCfg">设置</button>
+    <button class="tiny" id="btnRules" title="守卫规则 · 审批记录">规则</button>
+    <button class="tiny" id="btnAudit">审计</button>
+  </div>
+</header>
+<main>
+  <aside>
+    <div class="ashead">
+      <button class="primary" id="newbtn">＋ 新会话</button>
+      <button class="nav" id="btnMemory"><span class="ico">🧠</span> 记忆</button>
+      <button class="nav" id="btnSkills"><span class="ico">⚡</span> 技能</button>
+    </div>
+    <div id="sessions"></div>
+    <div class="asfoot" id="asfoot">mojave-harness · v0.5.12 · © 2026</div>
+  </aside>
+  <div class="chatcol">
+    <div id="log"><div class="wrap" id="thread"></div></div>
+    <div id="panelView"></div>
+    <footer><div class="fbox">
+  <div class="wdbar">
+    <span class="wdlabel">工作目录</span>
+    <input id="wdInput" type="text" list="wdList" placeholder="默认目录"
+           autocomplete="off" title="不指定即默认目录；点「选择目录」在工作区内挑一个文件夹">
+    <datalist id="wdList"></datalist>
+    <button class="wdpick" id="btnPickDir" title="选择工作区内的某个文件夹作为本会话工作目录">📁 选择目录</button>
+  </div>
+  <div class="fwrap">
+    <textarea id="input" placeholder="给 Agent 派个活…（Shift+Enter 发送，Enter 换行）"></textarea>
+    <div class="fbtns">
+      <button id="btnAttach" title="上传文件到当前会话">➕</button>
+      <button class="primary" id="send">发送</button>
+    </div>
+    <input type="file" id="fileInput">
+  </div>
+  </div></footer>
+  </div>
+</main>
+<div id="toast" class="toast"></div>
+
+<div class="overlay" id="overlay"><div class="drawer">
+  <div class="dh"><h2 id="drawerTitle">设置</h2><button class="tiny" id="btnClose">关闭</button></div>
+  <div class="db" id="drawerBody"></div>
+</div></div>
+
+<div class="overlay" id="wdOverlay"><div class="wddlg">
+  <div class="dh"><h2>选择工作目录</h2><button class="tiny" id="btnWdCancel">取消</button></div>
+  <div class="wdpath" id="wdPath"></div>
+  <div class="wdlist" id="wdListBox"></div>
+  <div class="wdnew"><span class="wdhint">在所选目录下</span><input type="text" id="wdNewName" placeholder="新建文件夹名，可含子路径，如 projA/src"><button id="btnWdNew">＋ 新建文件夹</button></div>
+  <div class="wdfoot"><span id="wdSel">当前：默认目录</span><button class="primary" id="btnWdOk">确定</button></div>
+</div></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const thread = $('#thread'), statusEl = $('#status');
+let SID=null, lastSeq=0, streaming=false, answerEl=null, thoughtEl=null, configShown=false;
+let CURRENT_RUN=null, IDEM=null, LONG=2400, cfgCache=null, CUR_TS=0;
+let RENDER_TARGET=null, openEpoch=0, openInFlight=Promise.resolve();
+let ALLOWED_EXTS=null, WDPICK='';
+let PROC=null, PROC_STEPS=0, PROC_BADGE=null, PROC_APPROVALS=[], VIEW='chat', LIBKIND='memory', LIBNAME='';
+const APPROVAL_TIMERS={};
+function clearApprovalTimers(){for(const k in APPROVAL_TIMERS){clearInterval(APPROVAL_TIMERS[k]);delete APPROVAL_TIMERS[k];}}
+
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function el(html,target){const d=document.createElement('div');d.innerHTML=html;const n=d.firstElementChild;(target||RENDER_TARGET||thread).appendChild(n);return n;}
+function scroll(){$('#log').scrollTop=$('#log').scrollHeight;}
+function setStatus(t){statusEl.textContent=t;}
+function setBar(n){$('#barfill').style.width=Math.min(100,n)+'%';$('#barfill').style.background=n>85?'#ffb454':'#5ee2a0';}
+function setTok(n,cost){$('#tok').textContent=`${n.toLocaleString()} tok`+(cost?` · ¥${cost.toFixed(4)}`:'');}
+function resetAnswer(){answerEl=null;thoughtEl=null;}
+function toast(msg,kind='ok'){
+  const t=$('#toast');t.textContent=msg;t.className='toast on '+(kind==='err'?'err':'ok');
+  clearTimeout(t._timer);t._timer=setTimeout(()=>t.className='toast',2800);
+}
+
+// ---------------------------------------------------------------- 一轮过程：整体折叠
+function procParent(){return RENDER_TARGET||thread;}
+function openProc(){
+  if(PROC)return PROC;
+  const d=document.createElement('details');d.className='steps';d.open=true;
+  d.innerHTML='<summary><span class="ttl">本轮过程</span><span class="apbadge" style="display:none"></span><span style="flex:1"></span><span class="tt">点击展开 / 收起</span></summary>';
+  const b=document.createElement('div');b.className='stepsbody';d.appendChild(b);
+  procParent().appendChild(d);
+  PROC=d;PROC_STEPS=0;PROC_APPROVALS=[];PROC_BADGE=d.querySelector('.apbadge');return d;
+}
+function procTarget(){return PROC?PROC.querySelector('.stepsbody'):null;}
+function bumpProc(){PROC_STEPS++;syncProc();}
+function syncProc(){
+  if(PROC){const x=PROC.querySelector('summary .ttl');if(x)x.textContent=`本轮过程 · ${PROC_STEPS} 项`;}
+  renderApprovalBadge();
+}
+function renderApprovalBadge(){
+  const b=PROC_BADGE;if(!b)return;
+  const a=PROC_APPROVALS||[];
+  if(!a.length){b.style.display='none';return;}
+  const pending=a.filter(x=>x.status==='pending').length;
+  const denied=a.filter(x=>/deny|timeout|拒绝/.test(String(x.status))).length;
+  b.style.display='';
+  b.className='apbadge'+(denied?' bad':pending?' warn':' ok');
+  b.textContent=`⚠ ${a.length} 项审批 · ${pending?pending+' 待处理':denied?denied+' 已拒绝':'已处理'}`;
+}
+function closeProc(){if(PROC){syncProc();PROC.open=false;PROC=null;PROC_STEPS=0;}}
+function fitOverlays(){
+  // footer 现在与 #log 同列、不再遮挡内容；这里只把实际高度给右下附件浮层定位用
+  const f=document.querySelector('footer');
+  if(f&&f.offsetHeight)document.documentElement.style.setProperty('--footer-h',f.offsetHeight+'px');
+}
+
+// ---------------------------------------------------------------- 附件：正文常驻清单 + 删除
+async function renderSessionFiles(){
+  const old=$('#sessionFiles');if(old)old.remove();
+  if(!SID)return;
+  let items=[];
+  try{items=(await (await fetch('/uploads/'+SID)).json()).files||[];}catch(e){}
+  if(!items.length)return;
+  const box=document.createElement('div');box.className='sessionfiles';box.id='sessionFiles';
+  const h=document.createElement('div');h.className='sfh';h.textContent='本会话附件 · '+items.length;box.appendChild(h);
+  items.forEach(f=>{
+    const d=document.createElement('div');d.className='sfitem';
+    const name=String(f.path||'').split('/').pop();
+    d.innerHTML=`<a href="/files/${encodeURI(f.path)}?sid=${encodeURIComponent(SID||'')}" target="_blank" title="${esc(f.path)}">${esc(name)}</a><b title="删除附件">✕</b>`;
+    d.querySelector('b').onclick=()=>delUpload(f.path,null);
+    box.appendChild(d);
+  });
+  thread.insertBefore(box,thread.firstChild);
+}
+async function delUpload(path,note){
+  if(!SID)return;
+  let r,j={};
+  try{
+    r=await fetch('/uploads/'+SID,{method:'DELETE',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({path})});
+    j=await r.json();
+  }catch(e){toast('删除失败：'+e,'err');return;}
+  if(r.ok){if(note&&note.remove)note.remove();await renderSessionFiles();toast('已删除附件');}
+  else toast('删除失败：'+(j.detail||'未知错误'),'err');
+}
+function uploadNote(path,size){
+  const n=el(`<div class="note">已上传 <a href="/files/${encodeURI(path)}?sid=${encodeURIComponent(SID||'')}" target="_blank">${esc(path)}</a> (${size||0} B) <button class="tiny" style="padding:0 5px;margin-left:6px">删除</button></div>`);
+  n.querySelector('button').onclick=()=>delUpload(path,n);
+  return n;
+}
+
+function applyTheme(t){
+  document.documentElement.dataset.theme=t;
+  const b=$('#btnTheme');
+  if(b){b.textContent=t==='light'?'☾':'☀';b.title=t==='light'?'切换到黑夜配色':'切换到白天配色';}
+  try{localStorage.setItem('mh-theme2',t);}catch(e){}
+}
+applyTheme(document.documentElement.dataset.theme||'light');
+$('#btnTheme').onclick=()=>applyTheme(document.documentElement.dataset.theme==='light'?'dark':'light');
+
+function truncateTitle(t){
+  const a=Array.from(String(t||''));
+  return a.length>15?a.slice(0,15).join('')+'…':String(t||'');
+}
+function pad(n){return String(n).padStart(2,'0');}
+function fmtTime(ts){
+  if(!ts)return '';
+  const d=new Date(Number(ts)*1000);
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+function dayKey(d){return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;}
+function dayLabel(ts){
+  const d=new Date((Number(ts)||0)*1000), now=new Date(), y=new Date(Date.now()-86400000);
+  if(dayKey(d)===dayKey(now))return '今天';
+  if(dayKey(d)===dayKey(y))return '昨天';
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+}
+
+// ---------------------------------------------------------------- Markdown（零依赖，先转义再渲染）
+function inlineMd(s){
+  s=s.replace(/`([^`\n]+)`/g,'<code>$1</code>');
+  s=s.replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>');
+  s=s.replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<em>$2</em>');
+  s=s.replace(/~~([^~\n]+)~~/g,'<del>$1</del>');
+  s=s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|\/files\/[^\s)]+)\)/g,
+              '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  return s;
+}
+function markdown(src){
+  const lines=String(src??'').split('\n'), out=[];
+  let i=0, para=[], list=null, table=null, m;
+  const flushPara=()=>{if(para.length){out.push('<p>'+inlineMd(esc(para.join('\n'))).replace(/\n/g,'<br>')+'</p>');para=[];}};
+  const flushList=()=>{if(list){out.push(`</${list}>`);list=null;}};
+  const flushTable=()=>{
+    if(!table)return;
+    let h='<table><thead><tr>'+table.head.map(c=>`<th>${inlineMd(esc(c))}</th>`).join('')+'</tr></thead><tbody>';
+    for(const r of table.rows)h+='<tr>'+r.map(c=>`<td>${inlineMd(esc(c))}</td>`).join('')+'</tr>';
+    out.push(h+'</tbody></table>');table=null;
+  };
+  const flushAll=()=>{flushPara();flushList();flushTable();};
+  while(i<lines.length){
+    const ln=lines[i];
+    if(/^\s*```/.test(ln)){
+      flushAll();
+      const lang=ln.replace(/^\s*```/,'').trim(), buf=[];i++;
+      while(i<lines.length&&!/^\s*```/.test(lines[i])){buf.push(lines[i]);i++;}
+      i++;
+      out.push(`<pre><code${lang?` data-lang="${esc(lang)}"`:''}>${esc(buf.join('\n'))}</code></pre>`);
+      continue;
+    }
+    if(/^\s*\|.*\|\s*$/.test(ln)&&/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[i+1]||'')){
+      flushPara();flushList();flushTable();
+      const head=ln.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(x=>x.trim());
+      table={head,rows:[]};i+=2;
+      while(i<lines.length&&/^\s*\|.*\|\s*$/.test(lines[i])){
+        table.rows.push(lines[i].trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(x=>x.trim()));i++;
+      }
+      flushTable();continue;
+    }
+    if((m=ln.match(/^(#{1,6})\s+(.*)$/))){
+      flushAll();const lv=m[1].length;
+      out.push(`<h${lv}>${inlineMd(esc(m[2]))}</h${lv}>`);i++;continue;
+    }
+    if(/^\s*(---+|\*\*\*+|___+)\s*$/.test(ln)){flushAll();out.push('<hr>');i++;continue;}
+    if((m=ln.match(/^\s*[-*+]\s+(.*)$/))){
+      flushPara();flushTable();
+      if(list!=='ul'){flushList();out.push('<ul>');list='ul';}
+      out.push('<li>'+inlineMd(esc(m[1]))+'</li>');i++;continue;
+    }
+    if((m=ln.match(/^\s*\d+[.)]\s+(.*)$/))){
+      flushPara();flushTable();
+      if(list!=='ol'){flushList();out.push('<ol>');list='ol';}
+      out.push('<li>'+inlineMd(esc(m[1]))+'</li>');i++;continue;
+    }
+    if((m=ln.match(/^\s*>\s?(.*)$/))){
+      flushAll();out.push('<blockquote>'+inlineMd(esc(m[1]))+'</blockquote>');i++;continue;
+    }
+    if(!ln.trim()){flushAll();i++;continue;}
+    para.push(ln);i++;
+  }
+  flushAll();
+  return out.join('\n');
+}
+function setBody(node,text,asMd){
+  node._raw=text;
+  if(!asMd){node.textContent=text;return;}
+  if(node._raf)return;                    // 流式 delta 合并到一帧，避免逐字重排
+  node._raf=requestAnimationFrame(()=>{node._raf=null;node.innerHTML=markdown(node._raw||'');scroll();});
+}
+function bubble(role,text,ts){
+  resetAnswer();
+  const who=role==='user'?'你':'Agent', t=fmtTime(ts);
+  const n=el(`<div class="msg ${role}"><div class="who"><span>${who}</span>${t?`<time>${t}</time>`:''}</div><div class="body${role==='assistant'?' md':''}"></div></div>`);
+  setBody(n.querySelector('.body'),text,role==='assistant');
+  scroll();return n;
+}
+
+// ---------------------------------------------------------------- 卡片：复制按钮放进标题行
+function fillPre(pre,text,diff){
+  if(diff){
+    pre.innerHTML=text.split('\n').map(l=>{
+      const c=l.startsWith('+')?'d-add':l.startsWith('-')?'d-del':l.startsWith('@@')?'d-hunk':'';
+      return `<span class="${c}">${esc(l)}</span>`;
+    }).join('\n');
+  } else pre.textContent=text;
+}
+function preBlock(text,diff=false){
+  const full=String(text??''), long=full.length>LONG;
+  const pre=document.createElement('pre');
+  let expanded=false;
+  const short=()=>{
+    const ls=full.split('\n');
+    if(ls.length<=34)return full;
+    return ls.slice(0,25).join('\n')+`\n\n…[省略 ${ls.length-33} 行，点「展开全文」查看]…\n\n`+ls.slice(-8).join('\n');
+  };
+  const draw=()=>fillPre(pre,expanded?full:short(),diff);
+  draw();
+  const buttons=[];
+  if(long){
+    const b=document.createElement('button');b.className='tiny';b.textContent='展开全文';
+    b.onclick=()=>{expanded=!expanded;b.textContent=expanded?'收起':'展开全文';draw();};
+    buttons.push(b);
+  }
+  const c=document.createElement('button');c.className='tiny';c.textContent='复制';
+  c.onclick=async()=>{try{await navigator.clipboard.writeText(full);c.textContent='已复制';setTimeout(()=>c.textContent='复制',1200);}catch(e){c.textContent='复制失败';setTimeout(()=>c.textContent='复制',1200);}};
+  buttons.push(c);
+  return {pre,buttons};
+}
+function card(title,body,cls='',chip='',diff=false,extra=''){
+  resetAnswer();
+  // v0.5.4：按用户要求，审批卡与工具/观察/思考统一进本轮折叠盒，保证时间顺序。
+  // 折叠条上的审批徽标继续常驻显示状态，收起后仍能一眼看到结果。
+  if(!procTarget())openProc();
+  const t=fmtTime(CUR_TS);
+  const n=el(`<div class="card ${cls}"><div class="t"><span class="ttl">${esc(title)}</span>`+
+    (chip?`<span class="chip ${cls==='forced'?'red':''}">${esc(chip)}</span>`:'')+
+    (t?`<time class="tt">${t}</time>`:'')+
+    `<span class="tfill"></span>${extra}<span class="tacts"></span></div></div>`,procTarget());
+  const {pre,buttons}=preBlock(body,diff);
+  const acts=n.querySelector('.tacts');buttons.forEach(b=>acts.appendChild(b));
+  n.appendChild(pre);
+  bumpProc();
+  scroll();return n;
+}
+
+const VIEW_ICON={terminal:'⌘',diff:'±',search:'⌕',files:'▤',text:'¶',error:'!'};
+function render(kind,p){
+  lastSeq=Math.max(lastSeq,p.__seq||0);
+  CUR_TS=p.ts||0;
+  switch(kind){
+    case 'meta':
+      closeProc();openProc();              // 新一轮：开一个过程盒
+      CURRENT_RUN=p.run_id;LONG=2400;
+      setStatus(`模型 ${esc(p.model)} · ${p.project_mode?'项目开发模式':'工作区内免审批'} · ${p.sandbox?'Seatbelt 已开':'路径守卫'} · ${p.max_steps} 步`);
+      if(!configShown){configShown=true;card('运行配置',
+        `工作区: ${p.workdir_root}\n本会话工作目录: ${p.workdir_abs||p.workdir_root}\nShell: ${p.shell}\n`+
+        `权限: 工作区内写文件免审批；工作区外/系统写入强制审批\n沙箱: ${p.sandbox?'Seatbelt OS 级隔离':'路径守卫 + 强制审批'}\n`+
+        `bash 默认超时: ${p.bash_timeout}s · 步数上限: ${p.max_steps}\n上下文预算: ${p.budget} · 压缩: ${p.compact_mode}`,'', 'Config');}
+      break;
+    case 'hint': el(`<div class="note">${esc(p.text)}</div>`);break;
+    case 'ctx_usage': setBar(Math.round(p.est/p.budget*100));break;
+    case 'token_usage': setTok(p.session_total,p.pricing?p.cost:0);break;
+    case 'answer':
+      if(!answerEl)answerEl=bubble('assistant','',CUR_TS);
+      {const b=answerEl.querySelector('.body');setBody(b,(b._raw||'')+p.text,true);scroll();}
+      break;
+    case 'answer_full':
+      // 实时与断线补发都走这里：覆盖而非追加，天然幂等
+      if(answerEl)setBody(answerEl.querySelector('.body'),p.text,true);
+      else bubble('assistant',p.text,CUR_TS);
+      break;
+    case 'thought':
+      if(!procTarget())openProc();
+      if(!thoughtEl){thoughtEl=el('<details class="thought"><summary>思考过程（点击展开）</summary><div class="tb"></div></details>',procTarget());bumpProc();}
+      thoughtEl.querySelector('.tb').textContent+=p.text;break;
+    case 'tool_call':
+      card('调用工具 · '+p.name,typeof p.args==='string'?p.args:JSON.stringify(p.args,null,2),
+           p.risk&&p.risk!=='normal'?'warn':'',VIEW_ICON.terminal||'Action');break;
+    case 'observation': {
+      const cls=p.view==='error'?'err':p.view==='diff'?'ok':'';
+      const extra=(p.meta&&p.meta.path)?`<a class="dl" href="/files/${encodeURI(p.meta.path)}?sid=${encodeURIComponent(SID||'')}" target="_blank">下载</a>`:'';
+      card('观察 · '+p.name,p.text,cls,VIEW_ICON[p.view]||'Observation',false,extra);
+      if(p.diff){const d=card('差异 · '+p.name,p.diff,'','Diff',true);d.style.marginTop='-6px';}
+      break;
+    }
+    case 'approval_request': {
+      const aid=String(p.id||'');
+      if(aid&&document.getElementById('ap-'+aid))break;   // 幂等：补发 / 历史恢复不重复建卡
+      const args=typeof p.args==='string'?p.args:JSON.stringify(p.args,null,2);
+      const forced=!p.allow_always;
+      const tgt=(p.targets||[]).length?`\n涉及路径: ${p.targets.join(', ')}`:'';
+      // v0.5.4：审批卡放回折叠盒里，与调用工具 / 观察按到达顺序排列。
+      // 外框颜色、三个按钮、倒计时、状态、操作记录全部保留；
+      // 请求到达时 PROC.open=true 自动展开，点开盒子即完整可见。
+      // 折叠条徽标常驻「N 项审批 · 状态」，收起后也不会丢失安全决策线索。
+      const n=card(forced?'⚠ 强制批准 · 工作区外/系统写入':'⚠ 需要批准 · '+p.tool,
+        args+tgt,forced?'forced':'warn',p.risk||'Approval');
+      n.classList.add('approval-card');
+      if(PROC)PROC.open=true;             // 请求到达时顺带展开过程，方便看上下文
+      PROC_APPROVALS.push({id:aid,status:'pending',forced});renderApprovalBadge();
+      const acts=document.createElement('div');acts.className='acts';
+      acts.innerHTML=`<button data-d="once">允许一次</button>`+
+        (p.allow_always?`<button data-d="always">本会话始终允许</button>`:'')+
+        `<button class="ghost" data-d="deny">拒绝</button><span class="note" id="rs-${p.id}">准备倒计时…</span>`;
+      n.appendChild(acts);n.id='ap-'+p.id;
+      // v0.5.11：AI复核按钮在「复制」左侧，结果区在卡片右下角（平时空）
+      bindAiReview(n,aid,cmdFromArgs(p.args),String(p.tool||''),String(p.risk||''));
+      // 真实倒计时：与服务端 APPROVE_TIMEOUT 同源，逐秒刷新，结果事件到达时清除
+      const secs=Math.max(0,Math.round(Number(p.timeout)||0));
+      const rs=$('#rs-'+p.id), deadline=Date.now()+secs*1000;
+      if(APPROVAL_TIMERS[p.id]){clearInterval(APPROVAL_TIMERS[p.id]);delete APPROVAL_TIMERS[p.id];}
+      const tick=()=>{
+        const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+        if(rs)rs.textContent=left>0?`剩余 ${left}s · 超时自动拒绝`:'已超时，等待服务端确认…';
+        if(left<=0){clearInterval(APPROVAL_TIMERS[p.id]);delete APPROVAL_TIMERS[p.id];}
+      };
+      tick();
+      APPROVAL_TIMERS[p.id]=setInterval(tick,1000);
+      acts.querySelectorAll('button[data-d]').forEach(b=>b.onclick=async()=>{
+        acts.querySelectorAll('button').forEach(x=>x.disabled=true);
+        try{await fetch('/approve/'+aid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision:b.dataset.d})});}
+        catch(e){const r=$('#rs-'+aid);if(r)r.textContent='提交失败：'+e;}
+      });
+      setStatus('等待批准：'+p.tool+(forced?'（涉及系统/工作区外写入）':''));break;
+    }
+    case 'approval_result': {
+      if(APPROVAL_TIMERS[p.id]){clearInterval(APPROVAL_TIMERS[p.id]);delete APPROVAL_TIMERS[p.id];}
+      const rec=PROC_APPROVALS.find(x=>x.id===String(p.id||''));
+      if(rec){rec.status=p.decision;renderApprovalBadge();}   // done 折叠后徽标仍更新
+      const n=document.getElementById('ap-'+p.id);
+      if(n){const label={once:'已允许一次',always:'本会话已放行',deny:'已拒绝',timeout:'超时自动拒绝',rule:'已按规则放行'}[p.decision]||p.decision;
+        const st=document.getElementById('rs-'+p.id);if(st)st.textContent=label;
+        if(p.decision==='deny'||p.decision==='timeout')n.classList.add('err');}
+      break;
+    }
+    case 'compaction':
+      card('上下文压缩',p.mode==='summary'?`已把 ${p.dropped} 条旧消息压成 ${p.chars} 字摘要`:`摘要不可用，已硬截断丢弃 ${p.dropped} 条`,'warn','Compaction');
+      setBar(0);setStatus('上下文已压缩');break;
+    // v0.5.9：审计信息只在右上角「审计」抽屉查看，会话流里一个字都不显示。
+    // 保留这个 case 是为了兼容旧会话 events 表里残留的 audit 事件（补发时静默忽略）。
+    case 'audit': break;
+    case 'file_uploaded': uploadNote(p.path,p.size);renderSessionFiles();break;
+    case 'session_title':
+      refreshSessions();break;   // 左侧列表即反馈，不在会话流里插说明文字
+    case 'error': if(PROC)PROC.open=true;card('错误',p.message,'err');setStatus('出错：'+p.message);break;
+    case 'done':
+      closeProc();                        // 最终回答给出后，把中间过程整体收起
+      resetAnswer();streaming=false;$('#send').disabled=false;$('#btnStop').disabled=true;
+      setStatus(`本轮 ${p.status} · ${p.steps} 步 · ${p.in_tokens+p.out_tokens} tok`);
+      setTok(p.in_tokens+p.out_tokens,0);
+      CURRENT_RUN=p.run_id;
+      refreshSessions();
+      break;
+  }
+}
+
+// ---------------------------------------------------------------- 会话列表：按创建时间倒排、按天聚合
+async function refreshSessions(){
+  const j=await (await fetch('/sessions')).json();
+  const box=$('#sessions');box.innerHTML='';
+  let lastDay='';
+  j.sessions.forEach(s=>{
+    const day=dayLabel(s.created_at);
+    if(day!==lastDay){
+      const h=document.createElement('div');h.className='daygroup';h.textContent=day;box.appendChild(h);lastDay=day;
+    }
+    const d=document.createElement('div');d.className='sitem'+(s.sid===SID?' on':'');
+    d.innerHTML=`<span title="${esc(s.title||s.sid)}">${esc(truncateTitle(s.title||s.sid))}</span>`+
+      `<b class="ren" title="重命名">✎</b><b class="exp" title="导出会话">⇩</b><b class="del" title="删除">✕</b>`;
+    d.onclick=()=>{setView('chat');openSession(s.sid);};
+    d.ondblclick=e=>{e.preventDefault();startRename(s.sid,s.title||s.sid,d);};
+    d.querySelectorAll('b')[0].onclick=e=>{e.stopPropagation();startRename(s.sid,s.title||s.sid,d);};
+    d.querySelectorAll('b')[1].onclick=e=>{e.stopPropagation();window.open('/export/'+s.sid,'_blank');};
+    d.querySelectorAll('b')[2].onclick=async e=>{e.stopPropagation();
+      await fetch('/sessions/'+s.sid,{method:'DELETE'});
+      if(s.sid===SID){SID=null;thread.innerHTML='';setWdUi('',false);renderSessionFiles();}refreshSessions();};
+    box.appendChild(d);
+  });
+}
+
+function startRename(sid,current,row){
+  if(row.querySelector('input'))return;
+  const span=row.querySelector('span');
+  const inp=document.createElement('input');
+  inp.value=current;inp.maxLength=60;
+  span.replaceWith(inp);inp.focus();inp.select();
+  let done=false;
+  const finish=async save=>{
+    if(done)return;done=true;
+    const v=inp.value.trim();
+    if(save&&v&&v!==current){
+      try{await fetch('/sessions/'+sid+'/title',{method:'POST',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({title:v})});}catch(e){}
+    }
+    refreshSessions();   // 顺序按 created_at，不受重命名影响
+  };
+  inp.onkeydown=e=>{e.stopPropagation();
+    if(e.key==='Enter'){e.preventDefault();finish(true);}
+    if(e.key==='Escape'){e.preventDefault();finish(false);}};
+  inp.onblur=()=>finish(true);
+  inp.onclick=e=>e.stopPropagation();
+}
+
+function setWdUi(rel,locked){
+  const inp=$('#wdInput');
+  inp.value=locked?(rel||'默认目录'):'';
+  inp.disabled=!!locked;
+  inp.placeholder='默认目录';
+  inp.title=locked?'本会话工作目录已锁定，中途不可修改':'不指定即默认目录；点「选择目录」在工作区内挑一个文件夹';
+  $('#btnPickDir').disabled=!!locked;
+}
+function wdValue(){
+  const v=$('#wdInput').value.trim();
+  return (v===''||v==='默认目录')?'':v;
+}
+
+function openSession(sid){
+  const my=++openEpoch;
+  clearApprovalTimers();closeProc();
+  SID=sid;thread.innerHTML='';resetAnswer();configShown=false;lastSeq=0;CURRENT_RUN=null;
+  openInFlight=(async()=>{
+    const j=await (await fetch('/history/'+sid)).json();
+    if(my!==openEpoch)return;
+    lastSeq=j.last_event||0;
+    setWdUi(j.workdir||'',true);
+    // 先渲染到离屏 fragment 再整体替换，避免与在途的 SSE/用户输入争抢 DOM 顺序
+    const frag=document.createDocumentFragment(), prev=RENDER_TARGET;
+    RENDER_TARGET=frag;
+    try{
+      // 审批记录在 db.approvals，不在 messages 里。按时间归入「对应轮次」的过程盒，
+      // 卡在盒内最前（审批发生在工具调用之前），与实时到达顺序一致；不再堆在末尾或盒外。
+      const approvals=(j.approvals||[]).slice().sort((x,y)=>(Number(x.ts)||0)-(Number(y.ts)||0));
+      let ai=0;
+      const flushApprovals=upto=>{
+        while(ai<approvals.length && (upto===Infinity || (Number(approvals[ai].ts)||0)<=upto)){
+          const a=approvals[ai++],rid=escAttr(String(a.id||''));
+          if(!rid)continue;
+          const forced=['system_write','outside_write','sudo','hidden_exec'].includes(String(a.risk||''));
+          const st=String(a.status||'');
+          const label=st==='pending'?'等待批准…'
+            :st.indexOf('approved')===0?(a.scope==='always'?'本会话已放行':'已允许一次')
+            :/timeout/.test(st)?'超时自动拒绝':'已拒绝';
+          const pending=st==='pending';
+          let args=String(a.args||'{}');
+          try{args=JSON.stringify(JSON.parse(args),null,2);}catch(e){}
+          const saved=CUR_TS;CUR_TS=Number(a.ts)||saved;
+          if(!procTarget())openProc();
+          const n=card(forced?'⚠ 强制批准 · 工作区外/系统写入':'⚠ 需要批准 · '+String(a.tool||''),
+            args+(a.reason?'\n'+String(a.reason):''),forced?'forced':'warn',a.risk||'Approval');
+          n.classList.add('approval-card');n.id='ap-'+rid;
+          if(/denied|timeout/.test(st))n.classList.add('err');
+          const acts=document.createElement('div');acts.className='acts';
+          const dis=pending?'':' disabled';
+          acts.innerHTML=`<button data-d="once"${dis}>允许一次</button>`+
+            (forced?'':`<button data-d="always"${dis}>本会话始终允许</button>`)+
+            `<button class="ghost" data-d="deny"${dis}>拒绝</button><span class="note" id="rs-${rid}">${esc(label)}</span>`;
+          if(pending){   // 刷新 / 切换回来时审批仍在进行：按钮必须可点，否则无法批准
+            acts.querySelectorAll('button[data-d]').forEach(b=>b.onclick=async()=>{
+              acts.querySelectorAll('button').forEach(x=>x.disabled=true);
+              try{await fetch('/approve/'+rid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision:b.dataset.d})});}
+              catch(e){const q=$('#rs-'+rid);if(q)q.textContent='提交失败：'+e;}
+            });
+          }
+          n.appendChild(acts);
+          // v0.5.11：历史卡也能 AI 复核；切会话回来时恢复已有结论
+          bindAiReview(n,rid,cmdFromArgs(a.args),String(a.tool||''),String(a.risk||''),
+                       (j.reviews||{})[rid]);
+          PROC_APPROVALS.push({id:rid,status:st,forced});renderApprovalBadge();
+          CUR_TS=saved;
+        }
+      };
+      j.messages.forEach(m=>{
+        CUR_TS=m.ts||0;
+        if(m.role==='user'){flushApprovals(m.ts||0);closeProc();bubble('user',m.content||'',m.ts);return;}
+        if(m.role==='system'){if(m.compacted)card('上下文摘要',m.content,'warn','persisted');return;}
+        if(m.role==='assistant'){
+          flushApprovals((m.ts||0)+2);       // 审批发生在工具调用之前 -> 本轮盒内最前
+          // 思考内容存在 messages.reasoning_content，切会话回来要能展开
+          if(m.reasoning_content){
+            if(!procTarget())openProc();
+            const d=el('<details class="thought"><summary>思考过程（点击展开）</summary><div class="tb"></div></details>',procTarget());
+            d.querySelector('.tb').textContent=m.reasoning_content;bumpProc();
+          }
+          if(m.content)bubble('assistant',m.content,m.ts);   // 最终回答留在盒外
+          (m.tool_calls||[]).forEach(t=>card('调用工具 · '+t.function.name,t.function.arguments,'','history'));
+          return;
+        }
+        if(m.role==='tool')card('观察 · 历史记录',m.content||'','','history');
+      });
+      flushApprovals(Infinity);
+      closeProc();
+      CUR_TS=0;
+      thread.replaceChildren(frag);
+    } finally {RENDER_TARGET=prev;}
+    if(j.usage)setTok(j.usage.total_tokens,j.usage.cost);
+    setStatus(j.messages.length?`已恢复会话（${j.messages.length} 条消息）`:'新会话');
+    scroll();
+    const st=await (await fetch('/status/'+sid)).json();
+    if(my!==openEpoch)return;
+    if(st.running){CURRENT_RUN=st.run_id;setStatus('该会话仍有一轮在运行，正在续看…');await attach(st.run_id,lastSeq);}
+    refreshSessions();renderSessionFiles();
+  })();
+  return openInFlight;
+}
+
+function parseSSE(buf,onEvent){
+  let i;
+  while((i=buf.indexOf('\n\n'))>=0){
+    const block=buf.slice(0,i);buf=buf.slice(i+2);
+    let id=0,kind='message',data='';
+    block.split('\n').forEach(line=>{
+      if(line.startsWith('id:'))id=parseInt(line.slice(3).trim(),10)||0;
+      else if(line.startsWith('event:'))kind=line.slice(6).trim();
+      else if(line.startsWith('data:'))data+=line.slice(5).trim();
+    });
+    if(!data||data.startsWith(':'))continue;
+    let p;try{p=JSON.parse(data);}catch(e){continue;}
+    p.__seq=id;onEvent(kind,p);
+  }
+  return buf;
+}
+
+async function readStream(res,onDone){
+  const reader=res.body.getReader(),dec=new TextDecoder();
+  let buf='',gotDone=false;
+  try{
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      buf=parseSSE(buf,(k,p)=>{render(k,p);if(k==='done')gotDone=true;});
+    }
+  }catch(e){card('连接中断',String(e),'warn');}
+  return gotDone;
+}
+
+async function attach(runId,since){
+  streaming=true;$('#send').disabled=false;$('#btnStop').disabled=false;
+  const res=await fetch(`/stream/${runId}?since=${since}`);
+  if(!res.ok){card('续看失败',await res.text(),'err');streaming=false;return;}
+  const ok=await readStream(res);
+  streaming=false;$('#btnStop').disabled=true;
+  if(!ok){
+    const st=await (await fetch('/status/'+SID)).json();
+    if(st.running&&st.run_id){setStatus('连接中断，已自动重连…');return attach(st.run_id,lastSeq);}
+    setStatus('连接中断，可继续发消息');
+  }
+}
+
+async function ensureSession(){
+  if(SID)return true;
+  const r=await fetch('/sessions',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({workdir:wdValue()})});
+  const j=await r.json();
+  if(!r.ok){toast('工作目录不合法：'+(j.detail||JSON.stringify(j)),'err');return false;}
+  SID=j.sid;setWdUi(j.workdir||'',true);refreshSessions();renderSessionFiles();
+  return true;
+}
+
+async function send(){
+  const text=$('#input').value.trim();
+  if(!text)return;
+  await openInFlight;                       // 等历史渲染完成，避免新输入被旧消息挤到上面
+  if(!await ensureSession())return;
+  const st=await (await fetch('/status/'+SID)).json();
+  if(st.running){setStatus('该会话仍在运行，已切换到续看');return attach(st.run_id,lastSeq);}
+  $('#input').value='';bubble('user',text,Date.now()/1000);
+  IDEM=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random());
+  streaming=true;$('#btnStop').disabled=false;setStatus('运行中…');
+  let res;
+  try{
+    res=await fetch('/chat/'+SID,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':IDEM},
+      body:JSON.stringify({message:text})});
+  }catch(e){card('连接错误',String(e),'err');streaming=false;$('#btnStop').disabled=true;return;}
+  if(res.status===409){
+    const j=await res.json();setStatus('已有运行中的轮次，正在续看…');
+    return attach(j.run_id,lastSeq);
+  }
+  if(!res.ok){card('错误',await res.text(),'err');streaming=false;$('#btnStop').disabled=true;return;}
+  const ok=await readStream(res);
+  streaming=false;$('#btnStop').disabled=true;
+  if(!ok){
+    const s=await (await fetch('/status/'+SID)).json();
+    if(s.running&&s.run_id){setStatus('连接中断，已自动重连…');return attach(s.run_id,lastSeq);}
+    setStatus('连接中断，可继续发消息');
+  }
+}
+
+// ---------------------------------------------------------------- 抽屉：设置 / 审计
+function openDrawer(title,wide){$('#drawerTitle').textContent=title;
+  if(wide)$('#overlay').dataset.wide=wide;else delete $('#overlay').dataset.wide;
+  $('#overlay').classList.add('on');}
+function closeDrawer(){$('#overlay').classList.remove('on');delete $('#overlay').dataset.wide;}
+$('#btnClose').onclick=closeDrawer;
+$('#overlay').onclick=e=>{if(e.target===$('#overlay'))closeDrawer();};
+
+const GROUPS={
+  '会话':['AUTO_TITLE','AUTO_TITLE_TIMEOUT'],
+  '模型':['DS_MODEL','DS_BASE_URL','THINKING','REASONING_EFFORT','SUMMARIZE_MODEL'],
+  '上下文与压缩':['CTX_BUDGET','KEEP_RECENT','MAX_STEPS','COMPACT_MODE','COMPACT_USE_REAL_TOKENS','SUMMARIZE_MAX_INPUT'],
+  '工具与并发':['MAX_OBS_CHARS','BASH_DEFAULT_TIMEOUT','BASH_MAX_TIMEOUT','MAX_CONCURRENT_TOOLS','MAX_CONCURRENT_TURNS','JOB_MAX','LONG_OUTPUT_CHARS'],
+  '搜索':['WEB_SEARCH','SEARCH_BACKEND','SEARCH_BASE_URL','SEARCH_FALLBACK_LOCAL','SEARCH_TIMEOUT'],
+  '审批与安全':['APPROVE_TIMEOUT','ALLOW_OUTSIDE_READ','PROJECT_MODE','SANDBOX_MODE'],
+  '用量与运维':['PRICE_IN_PER_M','PRICE_OUT_PER_M','GIT_AUTO_SNAPSHOT','EVENT_RETENTION_DAYS','BACKUP_KEEP','PORT'],
+};
+const SEARCH_BACKENDS=['auto','ddg','bing','searxng','tavily','bocha','custom','off'];
+const REASONING_EFFORTS=['low','medium','high'];
+const LABELS={AUTO_TITLE:'自动生成会话标题',AUTO_TITLE_TIMEOUT:'标题生成超时（秒）',
+ DS_MODEL:'模型',DS_BASE_URL:'接口地址',THINKING:'思考模式',REASONING_EFFORT:'推理强度（reasoning_effort）',SUMMARIZE_MODEL:'摘要模型',
+ CTX_BUDGET:'上下文预算（估算 token）',KEEP_RECENT:'保留最近条数',MAX_STEPS:'单轮最多步数',COMPACT_MODE:'压缩策略',
+ COMPACT_USE_REAL_TOKENS:'用真实 token 触发压缩',SUMMARIZE_MAX_INPUT:'摘要输入上限',
+ MAX_OBS_CHARS:'输出截断',BASH_DEFAULT_TIMEOUT:'bash 默认超时',BASH_MAX_TIMEOUT:'bash 超时上限',
+ MAX_CONCURRENT_TOOLS:'工具并发',MAX_CONCURRENT_TURNS:'轮次并发',JOB_MAX:'后台任务上限',LONG_OUTPUT_CHARS:'长输出折叠阈值',
+ WEB_SEARCH:'启用联网搜索',SEARCH_BACKEND:'搜索后端（auto 推荐）',SEARCH_BASE_URL:'搜索服务地址',
+ SEARCH_FALLBACK_LOCAL:'失败时提示本地检索',SEARCH_TIMEOUT:'搜索超时（秒）',
+ APPROVE_TIMEOUT:'审批超时（秒）',ALLOW_OUTSIDE_READ:'允许读工作区外',PROJECT_MODE:'项目开发模式（启动限定）',SANDBOX_MODE:'OS 沙箱（启动限定）',
+ PRICE_IN_PER_M:'输入单价/百万 token',PRICE_OUT_PER_M:'输出单价/百万 token',GIT_AUTO_SNAPSHOT:'每轮自动 git 快照',
+ EVENT_RETENTION_DAYS:'事件保留天数(0=不清理)',BACKUP_KEEP:'备份保留份数',PORT:'端口（启动限定）'};
+
+async function showConfig(){
+  openDrawer('设置');
+  cfgCache=await (await fetch('/config')).json();
+  LONG=Number(cfgCache.LONG_OUTPUT_CHARS?.value||2400);
+  let h='<div class="group"><h3>密钥（只保存在本进程内存，不写磁盘、不回传）</h3>'+
+    `<div class="frow"><label>DeepSeek API Key ${cfgCache.has_api_key?'<span class="chip green">已设置</span>':'<span class="chip red">未设置</span>'}</label><input type="password" id="secKey" placeholder="留空表示不修改"></div>`+
+    `<div class="frow"><label>搜索服务 API Key ${cfgCache.has_search_key?'<span class="chip green">已设置</span>':''}</label><input type="password" id="secSearch" placeholder="SearXNG / Tavily / 博查 填这里"></div>`+
+    `<button class="tiny" id="saveSecret">保存密钥</button></div>`;
+  for(const [g,keys] of Object.entries(GROUPS)){
+    h+=`<div class="group"><h3>${g}</h3>`;
+    for(const k of keys){
+      const c=cfgCache[k];if(!c)continue;
+      const dis=c.editable?'':'disabled';
+      let inp;
+      if(typeof c.value==='boolean')inp=`<input type="checkbox" id="cf_${k}" ${c.value?'checked':''} ${dis}>`;
+      else if(k==='COMPACT_MODE')inp=`<select id="cf_${k}" ${dis}>${['summary','truncate','off'].map(x=>`<option ${x===c.value?'selected':''}>${x}</option>`).join('')}</select>`;
+      else if(k==='SEARCH_BACKEND')inp=`<select id="cf_${k}" ${dis}>${SEARCH_BACKENDS.map(x=>`<option ${x===c.value?'selected':''}>${x}</option>`).join('')}</select>`;
+      else if(k==='REASONING_EFFORT')inp=`<select id="cf_${k}" ${dis}>${REASONING_EFFORTS.map(x=>`<option ${x===c.value?'selected':''}>${x}</option>`).join('')}</select>`;
+      else inp=`<input type="text" id="cf_${k}" value="${esc(c.value)}" ${dis}>`;
+      h+=`<div class="frow"><label title="默认 ${esc(c.default)}">${esc(LABELS[k]||k)}</label>${inp}</div>`;
+    }
+    h+='</div>';
+  }
+  h+=`<button class="primary" id="saveCfg">保存设置</button> <span class="note" id="cfgMsg"></span>
+      <div class="group" style="margin-top:18px"><h3>说明</h3>
+      <div class="note">工作区、预授权命令、OS 沙箱模式只能在启动环境变量里设置，运行时不可放宽。<br>
+      工作区内（含 /tmp 等系统临时目录）写文件免审批；写工作区之外的系统路径永远强制弹审批卡，且禁止「始终允许」。<br>
+      搜索默认 auto：依次快速尝试 DuckDuckGo 与 Bing，都失败会明确报错，不会一直挂着。<br>
+      推理强度对应主对话请求里的 reasoning_effort（默认 high），与「思考模式」相互独立；端点若不接受该参数，会自动去掉并重试一次，不影响主流程。<br>
+      单价默认 0（不显示金额），按服务商实际价格自行填写。</div></div>`;
+  $('#drawerBody').innerHTML=h;
+  $('#saveSecret').onclick=async()=>{
+    const body={};if($('#secKey').value)body.api_key=$('#secKey').value;
+    if($('#secSearch').value)body.search_api_key=$('#secSearch').value;
+    const r=await fetch('/config/secret',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const msg=r.ok?'密钥已保存到内存':'保存失败';
+    await showConfig();                    // 刷新「已设置」标记
+    $('#cfgMsg').textContent=msg;$('#cfgMsg').className='note oktext';
+    toast(msg,r.ok?'ok':'err');
+  };
+  $('#saveCfg').onclick=async()=>{
+    const btn=$('#saveCfg');btn.disabled=true;
+    const changes={};
+    for(const k of Object.values(GROUPS).flat()){
+      const e=document.getElementById('cf_'+k);if(!e||e.disabled||!cfgCache[k]||!cfgCache[k].editable)continue;
+      changes[k]=e.type==='checkbox'?e.checked:e.value;
+    }
+    let r,j;
+    try{r=await fetch('/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({changes})});j=await r.json();}
+    catch(e){r={ok:false};j={errors:String(e)};}
+    const msg=r.ok?`已保存 ${Object.keys(j.applied||{}).length} 项设置`:('保存失败：'+JSON.stringify(j.errors||j));
+    // 关键：不要在这里重建 drawerBody，否则刚写进去的提示会被立刻抹掉（实机「点了没反馈」的真因）
+    const m=$('#cfgMsg');m.textContent=msg;m.className='note '+(r.ok?'oktext':'errtext');
+    toast(msg,r.ok?'ok':'err');
+    btn.disabled=false;
+    cfgCache=await (await fetch('/config')).json();
+    LONG=Number(cfgCache.LONG_OUTPUT_CHARS?.value||2400);
+  };
+}
+
+async function showAudit(){
+  openDrawer('审计记录');
+  if(!SID){$('#drawerBody').innerHTML='<div class="note">请先选择会话</div>';return;}
+  const j=await (await fetch('/audit/'+SID)).json();
+  const t=x=>x?new Date(x*1000).toLocaleString():'-';
+  const ev=j.events||[];
+  let h=`<div class="group"><h3>审计事件（最近 ${ev.length}）</h3>`+
+    (ev.length?ev.map(x=>`<div class="audit-item"><span class="k">${esc(x.kind)}</span> · ${t(x.ts)} · ${esc(x.run_id||'')}<pre>${esc(x.text||'')}</pre></div>`).join(''):'<div class="note">无</div>')+
+    '</div>';
+  h+=`<div class="group"><h3>放行规则（${j.rules.length}） <button class="tiny" id="clearRules">全部清除</button></h3>`;
+  h+=j.rules.length?j.rules.map(r=>`<div class="audit-item"><span class="k">${esc(r.rule_key)}</span> · ${esc(r.scope)} · ${t(r.created_at)}</div>`).join(''):'<div class="note">无</div>';
+  h+='</div><div class="group"><h3>审批（最近 100）</h3>';
+  h+=j.approvals.length?j.approvals.map(a=>`<div class="audit-item"><span class="k">${esc(a.tool)}</span> · ${esc(a.status)} · ${esc(a.risk||'normal')} · ${t(a.ts)}<pre>${esc(a.reason||'')}\n${esc(a.args||'')}</pre></div>`).join(''):'<div class="note">无</div>';
+  h+='</div><div class="group"><h3>运行轮次</h3>';
+  h+=j.runs.map(r=>`<div class="audit-item"><span class="k">${esc(r.run_id)}</span> · ${esc(r.status)} · ${r.steps} 步 · ${r.total_tokens} tok · ${t(r.started_at)}<pre>${esc(r.inp||'')}</pre></div>`).join('')||'<div class="note">无</div>';
+  h+='</div><div class="group"><h3>后台任务</h3>';
+  h+=j.jobs.map(x=>`<div class="audit-item"><span class="k">${esc(x.job_id)}</span> · ${esc(x.status)} · exit ${x.exit_code}<pre>${esc(x.command||'')}</pre></div>`).join('')||'<div class="note">无</div>';
+  h+='</div><div class="group"><h3>文件变更</h3>';
+  h+=j.diffs.map(x=>`<div class="audit-item"><span class="k">${esc(x.path)}</span> · ${x.chars} 字符 · ${t(x.ts)} <a href="/diffs/${SID}" target="_blank">查看</a></div>`).join('')||'<div class="note">无</div>';
+  $('#drawerBody').innerHTML=h;
+  $('#clearRules').onclick=async()=>{await fetch('/rules/'+SID,{method:'DELETE'});showAudit();};
+}
+
+// ---------------------------------------------------------------- v0.5.11 AI 复核（仅辅助人工，绝不改变审批结果）
+function renderReview(box,v,err){
+  // v0.5.12：只显示一行结构化摘要，与「允许一次/拒绝」同一行靠右；其它文字一律不显示
+  box.classList.add('on');
+  box.classList.remove('safe','danger','unsure','err');
+  if(err||!v){box.classList.add('err');
+    box.textContent='复核失败：'+String(err||'无结果');return;}
+  // 危险：forced / system_write 等；不确定：approve / unknown / 低置信度（<0.75）；其余安全
+  const lv=String(v.suggested_level||''), cat=String(v.category||''),
+        rk=String(v.risk||''), cf=Number(v.confidence||0);
+  const danger=lv==='forced'||['system_write','sudo','hidden_exec'].includes(rk);
+  const unsure=lv==='approve'||cat==='unknown'||cf<0.75;
+  box.classList.add(danger?'danger':unsure?'unsure':'safe');
+  box.textContent=`${lv||'-'} · ${cat||'-'} · 风险 ${rk||'-'} · `+
+     `写入 ${v.is_write?'是':'否'} · 置信度 ${cf.toFixed(2)}`;
+}
+async function aiReview(aid,cmd,tool,risk){
+  let r,j={};
+  try{
+    r=await fetch('/ai/review',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({approval_id:aid||'',command:cmd||'',tool:tool||'',
+        workdir:wdValue(),risk:risk||''})});
+    j=await r.json();
+  }catch(e){return {error:String(e)};}
+  if(!r.ok)return {error:j.detail||('HTTP '+r.status)};
+  return {verdict:j.verdict};
+}
+function bindAiReview(n,aid,cmd,tool,risk,initial){
+  const tacts=n.querySelector('.tacts');if(!tacts)return null;
+  // 「复制」按钮在 .tacts 内；AI 复核插到它左侧（无复制时插到最前）
+  const copy=[...tacts.querySelectorAll('button')].find(b=>b.textContent==='复制');
+  const b=document.createElement('button');b.className='tiny';b.textContent='AI复核';
+  b.title='命令脱敏后交给大模型辅助判断；结果不改变审批与守卫判定';
+  if(copy)tacts.insertBefore(b,copy);else tacts.insertBefore(b,tacts.firstChild);
+  // 结果放进 .acts（「允许一次 / 拒绝」那一行），靠右，不再单独占一行
+  const acts=n.querySelector('.acts')||tacts;
+  const box=document.createElement('span');box.className='aireview';acts.appendChild(box);
+  if(initial)renderReview(box,initial,null);   // 切换会话回来时恢复已有结论
+  b.onclick=async()=>{
+    b.disabled=true;b.textContent='复核中…';
+    box.classList.add('on');box.classList.remove('safe','danger','unsure','err');
+    box.classList.add('unsure');box.textContent='复核中…';
+    const out=await aiReview(aid,cmd,tool,risk);
+    renderReview(box,out.verdict||null,out.error||null);
+    b.disabled=false;b.textContent='AI复核';
+  };
+  return b;
+}
+function cmdFromArgs(raw){
+  try{
+    const o=typeof raw==='string'?JSON.parse(raw):(raw||{});
+    return String(o.command||JSON.stringify(o));
+  }catch(e){return String(raw||'');}
+}
+
+// ---------------------------------------------------------------- v0.5.11 搜索页（样式同设置抽屉）
+async function jumpToSession(sid,snip){
+  closeDrawer();
+  await setView('chat');
+  openSession(sid);
+  if(openInFlight)await openInFlight;
+  const key=String(snip||'').replace(/^…|…$/g,'').trim().slice(0,36);
+  if(key){
+    const nodes=[...thread.querySelectorAll('.msg .body, .card pre')];
+    const hit=nodes.find(n=>(n.textContent||'').includes(key))
+           ||nodes.find(n=>(n.textContent||'').includes(key.slice(0,16)));
+    if(hit){hit.scrollIntoView({block:'center'});hit.classList.add('sflash');
+      setTimeout(()=>hit.classList.remove('sflash'),1800);}
+  }
+  toast('已跳转到会话');
+}
+async function showSearch(){
+  openDrawer('搜索会话','search');           // v0.5.12：宽度 ×1.2
+  $('#drawerBody').innerHTML=
+    '<div class="srchbar">'+
+    '<input type="text" id="searchQ" placeholder="关键词：会话标题 / 对话内容" autocomplete="off">'+
+    '<button class="primary" id="searchGo">搜索</button>'+
+    '<button class="tiny" id="searchReset">重置</button></div>'+
+    '<div id="searchOut"></div>';
+  const q=$('#searchQ'), out=$('#searchOut');
+  const run=async()=>{
+    const kw=q.value.trim();
+    if(!kw){out.innerHTML='<div class="note">请输入关键词。</div>';return;}
+    out.innerHTML='<div class="note">检索中…</div>';
+    let j;
+    try{j=await (await fetch('/search?q='+encodeURIComponent(kw))).json();}
+    catch(e){out.innerHTML='<div class="note">检索失败：'+esc(String(e))+'</div>';return;}
+    const ss=j.sessions||[];
+    if(!ss.length){out.innerHTML='<div class="note">没有匹配的会话。</div>';return;}
+    out.innerHTML=`<div class="note">共 ${ss.length} 个会话命中</div>`+ss.map((x,i)=>
+      `<details class="sgroup"${i===0?' open':''}><summary><span class="st">${esc(x.title||'新会话')}</span>`+
+      `<span class="chip">${x.total_hits} 处</span></summary><div class="sbody">`+
+      (x.hits||[]).map(h=>`<div class="shit"><span class="k">${h.role==='title'?'标题':h.role==='user'?'你':h.role==='assistant'?'Agent':'过程'}</span>`+
+        `<a data-sid="${escAttr(x.sid)}" data-snip="${escAttr(h.snippet)}">${esc(h.snippet)}</a></div>`).join('')+
+      '</div></details>').join('');
+    out.querySelectorAll('.shit a').forEach(a=>a.onclick=e=>{
+      e.preventDefault();jumpToSession(a.dataset.sid,a.dataset.snip);
+    });
+  };
+  $('#searchGo').onclick=run;
+  $('#searchReset').onclick=()=>showSearch();   // 重置搜索页：清空关键词 / 结果 / 状态
+  q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run();}};
+  q.focus();
+}
+
+// ---------------------------------------------------------------- 规则页：审批记录复核台（v0.5.12 七列 + 分页）
+let RULE_PAGE=1;
+const RULE_PAGE_SIZE=100;
+async function showRules(){
+  openDrawer('守卫规则','rules');             // v0.5.12：宽度 ×1.35
+  $('#drawerBody').innerHTML='<div class="note">载入审批记录…</div>';
+  let j;
+  try{j=await (await fetch('/rules/records?limit=2000')).json();}
+  catch(e){$('#drawerBody').innerHTML='<div class="note">读取失败：'+esc(String(e))+'</div>';return;}
+  const rows=j.records||[];
+  const pages=Math.max(1,Math.ceil(rows.length/RULE_PAGE_SIZE));
+  if(RULE_PAGE>pages)RULE_PAGE=pages;
+  if(RULE_PAGE<1)RULE_PAGE=1;
+  const pageRows=rows.slice((RULE_PAGE-1)*RULE_PAGE_SIZE,RULE_PAGE*RULE_PAGE_SIZE);
+  const dt=x=>x?new Date(x*1000).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',
+    hour:'2-digit',minute:'2-digit',second:'2-digit'}):'-';
+  const stLabel=r=>{const x=String(r.status||'');return !x?'-'
+    :x.indexOf('approved')===0?(r.scope==='always'?'已放行(始终)':'已允许一次')
+    :/timeout/.test(x)?'超时拒绝':/denied/.test(x)?'已拒绝':'等待批准…';};
+  let h='<div class="group"><div class="rectoolbar">'+
+    '<button class="primary" id="ruleReview">AI复核</button>'+
+    '<button class="primary" id="ruleSum" disabled title="后续版本开放：从已人工审核的记录归纳候选规则">AI归纳</button>'+
+    '</div></div>';
+  h+='<div class="rscroll"><div class="rectable"><div class="rh">'+
+    '<span><input type="checkbox" id="ruleAll" title="全选本页"></span><span>命令</span><span>系统判断</span>'+
+    '<span>时间</span><span>人工审批</span><span>AI复核</span><span>复核理由</span></div>';
+  h+=pageRows.length?pageRows.map(r=>{
+    const v=r.review;
+    return `<div class="rr" data-id="${escAttr(r.id)}"><span><input type="checkbox" class="rsel"></span>`+
+      `<span class="rcode" title="${escAttr(r.command)}">${esc(r.command)}</span>`+
+      `<span class="rlv ${esc(r.level)}" title="${escAttr(r.reason||'')}">${esc(r.level)} · ${esc(r.risk)}</span>`+
+      `<span class="rdim">${esc(dt(r.ts))}</span>`+
+      `<span class="rdim" title="${escAttr(r.status+' '+(r.scope||''))}">${esc(stLabel(r))}</span>`+
+      `<span class="rreview${v?' has':''}">`+
+      (v?`${esc(v.suggested_level||'-')} · ${esc(v.category||'-')}`:'—')+'</span>'+
+      `<span class="rdim" title="${escAttr(r.review_reason||(v?(v.reason||''):''))}">`+
+      `${esc(r.review_reason||(v?(v.reason||'—'):'—'))}</span></div>`;
+  }).join(''):'<div class="rr"><span></span><span class="rdim">暂无审批记录</span></div>';
+  h+='</div></div>';
+  h+=`<div class="rpage"><span class="rstat" id="ruleStat">共计 ${rows.length} 条，选择 0 条</span>`+
+    `<span class="rnav"><button class="tiny" id="rulePrev"${RULE_PAGE<=1?' disabled':''}>‹ 上一页</button>`+
+    `<span class="note">第 ${RULE_PAGE} / ${pages} 页</span>`+
+    `<button class="tiny" id="ruleNext"${RULE_PAGE>=pages?' disabled':''}>下一页 ›</button></span></div>`;
+  $('#drawerBody').innerHTML=h;
+  // 左下角统计：总计为列表总条数（非本页），yy 只统计**本页**勾选数（跨页不累计）
+  const stat=$('#ruleStat');
+  const syncStat=()=>{const n=$('#drawerBody').querySelectorAll('.rsel:checked').length;
+    if(stat)stat.textContent=`共计 ${rows.length} 条，选择 ${n} 条`;};
+  const all=$('#ruleAll');
+  all.onchange=()=>{$('#drawerBody').querySelectorAll('.rsel').forEach(c=>{c.checked=all.checked;
+    c.closest('.rr').classList.toggle('sel',c.checked);});syncStat();};
+  $('#drawerBody').querySelectorAll('.rsel').forEach(c=>c.onchange=()=>{
+    c.closest('.rr').classList.toggle('sel',c.checked);syncStat();
+  });
+  $('#rulePrev').onclick=()=>{if(RULE_PAGE>1){RULE_PAGE--;showRules();}};
+  $('#ruleNext').onclick=()=>{if(RULE_PAGE<pages){RULE_PAGE++;showRules();}};
+  $('#ruleReview').onclick=async()=>{
+    const picked=[...$('#drawerBody').querySelectorAll('.rsel')].filter(c=>c.checked);
+    if(picked.length!==1){toast('请勾选且只勾选 1 条记录','err');return;}
+    const aid=picked[0].closest('.rr').dataset.id, b=$('#ruleReview');
+    b.disabled=true;b.textContent='复核中…';
+    const out=await aiReview(aid,'','','');
+    if(out.error)toast('复核失败：'+out.error,'err');
+    else{toast('复核完成，结论已保存');await showRules();return;}
+    b.disabled=false;b.textContent='AI复核';
+  };
+  // AI归纳：预置、灰色不可用，后续版本开放（按钮本身 disabled）
+}
+
+
+// ---------------------------------------------------------------- 管理页：记忆 / 技能
+function escAttr(x){return esc(x).replace(/"/g,'&quot;');}
+async function setView(mode){
+  VIEW=mode;
+  document.body.dataset.view=(mode==='chat')?'chat':'panel';
+  $('#btnMemory').classList.toggle('on',mode==='memory');
+  $('#btnSkills').classList.toggle('on',mode==='skills');
+  fitOverlays();
+  if(mode==='chat')return;
+  LIBKIND=mode;
+  await renderLibrary(mode);
+}
+async function renderLibrary(kind,select){
+  const pv=$('#panelView');
+  let items=[];
+  try{items=(await (await fetch('/library/'+kind)).json()).items||[];}
+  catch(e){pv.innerHTML='<div class="pv"><h2>读取失败</h2><div class="libhint">'+esc(String(e))+'</div></div>';return;}
+  if(select)LIBNAME=select;
+  if(!items.some(x=>x.name===LIBNAME))LIBNAME=items.length?items[0].name:'';
+  let content='';
+  if(LIBNAME){
+    try{content=(await (await fetch('/library/'+kind+'/'+encodeURIComponent(LIBNAME))).json()).content||'';}catch(e){}
+  }
+  const isSkill=kind==='skills';
+  const title=isSkill?'技能库':'长期记忆';
+  const sub=isSkill
+    ? '每个技能是一个文件夹，至少含 SKILL.md，还可以带 Python / JS 脚本、样式表、参考文档。左侧列的是文件夹名，点开右侧编辑 SKILL.md；点「用这个」把全文带入下一轮消息。'
+    : 'user.md 写长期偏好与个人画像，agent.md 写对 Agent 的长期约定。两者每轮自动注入 system prompt，保存后下一轮立刻生效；也可以新建任意 .md 记忆文件。';
+  let h=`<div class="pv"><h2>${title}</h2><p class="pvsub">${esc(sub)}</p><div class="libwrap">`+
+    `<div class="liblist"><div class="lh"><span>${isSkill?'文件夹':'文件'} · ${items.length}</span><span style="flex:1"></span>`+
+    `<button class="tiny" id="libNew">＋ 新建</button>`+
+    (isSkill?`<button class="tiny" id="libImportBtn">⇩ 导入</button><input type="file" id="libZip" accept=".zip,.ZIP" style="display:none">`:'')+
+    `</div>`;
+  h+=items.map(x=>`<div class="libitem${x.name===LIBNAME?' on':''}" data-n="${escAttr(x.name)}" title="${escAttr(x.excerpt||'')}${(x.files||0)?' · 另有 '+x.files+' 个脚本/参考文件':''}"><span>📁 ${esc(x.name)}</span><b title="删除">✕</b></div>`).join('');
+  h+=`</div><div class="libedit ${isSkill?'skill':'mem'}">
+    <input type="text" id="libName" value="${escAttr(LIBNAME)}" placeholder="${isSkill?'技能文件夹名，例如 多引擎搜索':'记忆文件名，例如 我的偏好.md'}">
+    <textarea id="libText" spellcheck="false">${esc(content)}</textarea>
+    <div class="row">
+      <button class="primary" id="libSave">保存</button>
+      <button id="libDel">删除当前</button>
+      ${isSkill?'<button id="libUse">用这个</button>':''}
+      <span class="note" id="libMsg"></span>
+    </div>
+    </div></div></div>`;
+  pv.innerHTML=h;
+  pv.querySelectorAll('.libitem').forEach(it=>{
+    it.onclick=e=>{if(e.target.tagName==='B')return;renderLibrary(kind,it.dataset.n);};
+    it.querySelector('b').onclick=async e=>{e.stopPropagation();
+      if(isSkill&&!confirm('删除整个技能文件夹（含脚本与参考文档）：'+it.dataset.n+'？'))return;
+      const r=await fetch('/library/'+kind+'/'+encodeURIComponent(it.dataset.n),{method:'DELETE'});
+      if(r.ok){if(LIBNAME===it.dataset.n)LIBNAME='';renderLibrary(kind);toast('已删除');}
+      else toast('删除失败','err');};
+  });
+  const msg=t=>{$('#libMsg').textContent=t;};
+  $('#libNew').onclick=()=>{
+    $('#libName').value='';$('#libText').value='';
+    msg(isSkill?'新建技能：填文件夹名与 SKILL.md 内容后点保存':'新建记忆：填文件名与内容后点保存');
+    $('#libName').focus();
+  };
+  $('#libSave').onclick=async()=>{
+    const name=($('#libName').value.trim()||LIBNAME||(isSkill?'新建技能':'新建.md'));
+    const r=await fetch('/library/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name,content:$('#libText').value})});
+    const j=await r.json();
+    if(!r.ok){msg('保存失败：'+(j.detail||''));toast('保存失败','err');return;}
+    LIBNAME=j.name||name;await renderLibrary(kind,LIBNAME);msg('已保存 '+LIBNAME);toast('已保存 '+LIBNAME);
+  };
+  $('#libDel').onclick=async()=>{
+    if(!LIBNAME)return;
+    if(isSkill&&!confirm('删除整个技能文件夹：'+LIBNAME+'？'))return;
+    const r=await fetch('/library/'+kind+'/'+encodeURIComponent(LIBNAME),{method:'DELETE'});
+    if(r.ok){LIBNAME='';renderLibrary(kind);toast('已删除');}else toast('删除失败','err');
+  };
+  if(isSkill){
+    $('#libUse').onclick=()=>{
+      const t=$('#libText').value.trim();
+      if(!t){toast('内容为空','err');return;}
+      $('#input').value=t+'\n\n【请按以上技能执行，具体任务：】'+$('#input').value.trim();
+      setView('chat');$('#input').focus();toast('技能已带入输入框');
+    };
+    $('#libImportBtn').onclick=()=>$('#libZip').click();
+    $('#libZip').onchange=async e=>{
+      const f=e.target.files&&e.target.files[0];
+      if(!f){e.target.value='';return;}
+      const fd=new FormData();fd.append('file',f);
+      let r,j={};
+      try{r=await fetch('/library/skills/import-zip',{method:'POST',body:fd});j=await r.json();}
+      catch(err){toast('导入失败：'+err,'err');e.target.value='';return;}
+      if(r.ok){await renderLibrary(kind,j.name);toast('已导入技能 '+j.name);}
+      else toast('导入失败：'+(j.detail||'未知错误'),'err');
+      e.target.value='';
+    };
+  }
+}
+$('#btnMemory').onclick=()=>setView(VIEW==='memory'?'chat':'memory');
+$('#btnSkills').onclick=()=>setView(VIEW==='skills'?'chat':'skills');
+
+$('#btnCfg').onclick=showConfig;
+$('#btnAudit').onclick=showAudit;
+$('#btnSearch').onclick=showSearch;
+$('#btnRules').onclick=showRules;
+$('#btnStop').onclick=async()=>{
+  if(!CURRENT_RUN)return;
+  const r=await fetch('/runs/'+CURRENT_RUN+'/cancel',{method:'POST'});
+  setStatus(r.ok?'已请求停止，正在终止当前命令…':'该轮已结束');
+};
+$('#btnAttach').onclick=async()=>{
+  await openInFlight;
+  if(!await ensureSession())return;
+  $('#fileInput').click();
+};
+$('#fileInput').onchange=async e=>{
+  const f=e.target.files[0];if(!f||!SID){e.target.value='';return;}
+  const ext=(String(f.name).split('.').pop()||'').toLowerCase();
+  if(ALLOWED_EXTS&&!ALLOWED_EXTS.has(ext)){
+    toast('不支持的文件类型：'+(ext?'.'+ext:'无扩展名')+'，已过滤','err');e.target.value='';return;
+  }
+  const fd=new FormData();fd.append('file',f);
+  let r,j={};
+  try{r=await fetch('/upload/'+SID,{method:'POST',body:fd});j=await r.json();}
+  catch(err){toast('上传失败：'+err,'err');e.target.value='';return;}
+  if(r.ok){uploadNote(j.path,j.size);renderSessionFiles();toast('已上传 '+String(j.path).split('/').pop());}
+  else toast('上传失败：'+(j.detail||JSON.stringify(j)),'err');
+  e.target.value='';
+};
+
+$('#send').onclick=send;
+$('#newbtn').onclick=()=>{
+  ++openEpoch;                              // 取消在途的历史渲染
+  clearApprovalTimers();closeProc();
+  SID=null;thread.innerHTML='';resetAnswer();configShown=false;lastSeq=0;CURRENT_RUN=null;
+  setView('chat');
+  setStatus('新会话：可在下方指定工作目录');
+  setWdUi('',false);
+  refreshSessions();renderSessionFiles();
+  $('#wdInput').focus();
+};
+// Shift+Enter 发送；Enter 只换行，避免误触
+$('#input').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.shiftKey){e.preventDefault();send();}});
+$('#wdInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#input').focus();}});
+// ---------------------------------------------------------------- 工作目录：自绘选择器
+// 不用浏览器原生的文件夹选择器：那个弹窗的确认按钮写死「上传」，也不允许指定默认路径。
+// 这里直接列出服务端工作区内的文件夹，默认选中工作区根，确认按钮就是「确定」。
+async function loadWdOptions(){
+  let j={root:(cfgCache&&cfgCache.workdir_root)||'',dirs:[]};
+  try{j=await (await fetch('/workdirs')).json();}catch(e){}
+  $('#wdList').innerHTML=(j.dirs||[]).map(d=>`<option value="${esc(d)}"></option>`).join('');
+  return j;
+}
+async function openWdPicker(select){
+  if($('#wdInput').disabled)return;
+  const j=await loadWdOptions();
+  $('#wdPath').textContent='工作区：'+(j.root||'（未设置）');
+  const box=$('#wdListBox');box.innerHTML='';
+  const mk=(rel,label,depth)=>{
+    const d=document.createElement('div');d.className='wditem';d.dataset.rel=rel;
+    d.style.paddingLeft=(9+depth*16)+'px';
+    d.textContent='📁 '+label;
+    d.onclick=()=>{
+      WDPICK=rel;
+      box.querySelectorAll('.wditem').forEach(x=>x.classList.toggle('on',x===d));
+      $('#wdSel').textContent='当前：'+(rel||'默认目录');
+    };
+    box.appendChild(d);return d;
+  };
+  const rootRow=mk('', '默认目录（工作区根）', 0);
+  const dirs=[...(j.dirs||[])];
+  const want=select!==undefined?select:wdValue();
+  if(want&&!dirs.includes(want))dirs.push(want);   // 刚新建的深层目录也能选中
+  dirs.forEach(d=>mk(d,d,String(d).split('/').length-1));
+  const cur=want;WDPICK=cur;
+  const hit=Array.from(box.querySelectorAll('.wditem')).find(x=>x.dataset.rel===cur)||rootRow;
+  hit.classList.add('on');
+  $('#wdSel').textContent='当前：'+(cur||'默认目录');
+  $('#wdOverlay').classList.add('on');
+}
+function closeWdPicker(){$('#wdOverlay').classList.remove('on');}
+$('#btnPickDir').onclick=()=>openWdPicker();
+$('#btnWdNew').onclick=async()=>{
+  const raw=$('#wdNewName').value.trim().replace(/\\/g,'/');
+  if(!raw){toast('请填文件夹名','err');return;}
+  const parent=WDPICK||'';
+  const path=parent?parent+'/'+raw:raw;
+  let r,j={};
+  try{
+    r=await fetch('/workdirs',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({path})});
+    j=await r.json();
+  }catch(e){toast('新建失败：'+e,'err');return;}
+  if(!r.ok){toast('新建失败：'+(j.detail||'未知错误'),'err');return;}
+  $('#wdNewName').value='';
+  await openWdPicker(j.path);
+  toast('已新建文件夹 '+j.path);
+};
+$('#wdNewName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#btnWdNew').click();}});
+$('#btnWdCancel').onclick=closeWdPicker;
+$('#wdOverlay').onclick=e=>{if(e.target===$('#wdOverlay'))closeWdPicker();};
+$('#btnWdOk').onclick=()=>{
+  $('#wdInput').value=WDPICK||'';
+  closeWdPicker();
+  $('#input').focus();
+};
+
+(async()=>{
+  try{const h=await (await fetch('/health')).json();
+    $('#asfoot').textContent=`mojave-harness · v${esc(h.version)} · © 2026`;}catch(e){}
+  try{cfgCache=await (await fetch('/config')).json();LONG=Number(cfgCache.LONG_OUTPUT_CHARS?.value||2400);}catch(e){}
+  try{const p=await (await fetch('/upload-policy')).json();
+    ALLOWED_EXTS=new Set((p.exts||[]).map(x=>String(x).toLowerCase()));
+    $('#fileInput').accept=p.accept||'';}catch(e){}
+  try{await loadWdOptions();}catch(e){}
+  fitOverlays();
+  window.addEventListener('resize',fitOverlays);
+  if(window.ResizeObserver)new ResizeObserver(fitOverlays).observe(document.querySelector('footer'));
+  const j=await (await fetch('/sessions')).json();
+  if(j.sessions.length)openSession(j.sessions[0].sid);
+  else{const r=await fetch('/sessions',{method:'POST'});openSession((await r.json()).sid);}
+})();
+</script>
+</body>
+</html>

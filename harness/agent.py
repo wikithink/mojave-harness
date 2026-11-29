@@ -1,0 +1,546 @@
+"""TAO 循环与运行管理：RunHub 订阅、取消、强制审批、并行只读工具、压缩、用量、断线续传。"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import signal
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import config, db, library, llm, security, tools
+
+SYSTEM = """你是一个在本机工作区里干活的 Agent。工作区根目录由启动时指定，每次 bash 都是新 shell，
+不要假设上一次的 cd 仍然生效；要进子目录就给 bash 传 workdir 参数（相对工作区），
+不要写 `cd x && cmd` 这种拼接。
+
+工具约定：
+- read_file / glob_files / grep_files / web_search / git_log 是只读的，可以直接用。
+- write_file 适合写源码、配置和 Markdown 文档（路径以 .md 结尾）；edit_file 做精确替换。
+  两者都会生成 diff 供用户审阅。写工作区（含本次会话工作目录）内的文件无需批准，直接执行。
+- bash 可调用本机 PATH 里的任意命令行工具与脚本；长命令用 job(action='start') 放后台，
+  再用 job(action='output', wait_ms=...) 轮询，别让同步命令占满整轮。
+- 用户明确要求写工作区之外的路径（尤其 /etc、/usr、~/Library 等）时，照常构造命令或调用
+  write_file/edit_file 交给守卫审批，由用户在卡片上决定批准或拒绝；不要自行改成只读取证，
+  也不要替用户拒绝执行。绝不要用 python -c 内联脚本、命令替换、转义、符号链接隐藏真实写入目标。
+- 改重要文件前可以用 git_snapshot 打个快照；用户要求回滚时用 git_rollback（会强制审批）。
+- 用户拒绝时不要反复重试同一操作，改用只读方式取证，或说明需要什么权限。
+- 工具返回可能被截断，必要时缩小范围再查。上下文可能被压缩成摘要，摘要里的结论仍然有效。
+- 每个 Turn 可连续多个 Step：取证 -> 修改 -> 验证 -> 回答。完成后直接给最终回答，不要再调工具。
+- 路径一律相对工作区；不要用绝对路径写工作区外。
+"""
+
+SUMMARIZE_HINT = "（当前为项目开发模式，工作区内写文件与常用开发命令已预授权；工作区外写入仍需强制审批。）"
+
+PARALLEL_SAFE = {"read_file", "glob_files", "grep_files", "web_search",
+                 "git_log", "job"}
+
+logger = logging.getLogger("harness")
+
+TURN_SEM = asyncio.Semaphore(max(1, int(config.cfg("MAX_CONCURRENT_TURNS"))))
+TOOL_SEM = asyncio.Semaphore(max(1, int(config.cfg("MAX_CONCURRENT_TOOLS"))))
+PENDING: dict[str, tuple[asyncio.Future, bool]] = {}
+
+
+@dataclass
+class Run:
+    run_id: str
+    sid: str
+    inp: str
+    model: str
+    idempotency_key: str = ""
+    start_seq: int = 0             # 本轮开始时的事件序号，用于幂等重连只补本轮
+    workdir: str = ""              # 会话创建时锁定的工作目录（相对 ROOT），整个会话不可改
+    status: str = "queued"          # queued|running|done|cancelled|error
+    steps: int = 0
+    cancel: asyncio.Event = field(default_factory=asyncio.Event)
+    subscribers: set[asyncio.Queue] = field(default_factory=set)
+    pgid: int | None = None
+    in_tokens: int = 0
+    out_tokens: int = 0
+    cost: float = 0.0
+    started_at: float = field(default_factory=time.time)
+    ended_at: float | None = None
+    last_error: str = ""
+    task: asyncio.Task | None = None
+
+
+RUNS: dict[str, Run] = {}
+RUNS_BY_SID: dict[str, str] = {}
+IDEMPOTENCY: dict[tuple[str, str], str] = {}
+
+
+# ---------------------------------------------------------------- 事件总线
+
+async def emit(run: Run, kind: str, payload: Any, persist: bool = True) -> int:
+    # 事件带服务端时间戳，前端渲染标题时显示到秒；刷新/补发后时间仍一致
+    if isinstance(payload, dict) and "ts" not in payload:
+        payload = {**payload, "ts": time.time()}
+    # v0.5.9：审计信息只进 audit_log（审计抽屉），不再作为 SSE 事件推给前端。
+    # 会话流里不需要任何「审计 · xxx」提示；之前推了也没人看得懂，只是刷屏。
+    # 流式 delta 不逐条入库（每个 token 一次 commit 会拖垮 SQLite）
+    seq = db.append_event(run.sid, kind, payload) if persist else 0
+    for q in tuple(run.subscribers):
+        try:
+            q.put_nowait((seq, kind, payload))
+        except asyncio.QueueFull:
+            pass                       # DB 里有，前端可用 since 补
+    return seq
+
+
+def subscribe(run: Run) -> asyncio.Queue:
+    q: asyncio.Queue = asyncio.Queue(maxsize=1000)
+    run.subscribers.add(q)
+    return q
+
+
+def unsubscribe(run: Run, q: asyncio.Queue) -> None:
+    run.subscribers.discard(q)
+
+
+def sse(seq: int, kind: str, payload: Any) -> str:
+    return f"id: {seq}\nevent: {kind}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+def _db_frames(sid: str, after: int, upto: int, sent: set[int]):
+    """补发 DB 里 [after, upto] 且尚未发过的事件；sent 保证实时/补发不重复。"""
+    for e in db.events_since(sid, after):
+        s = e["seq"]
+        if s <= upto and s not in sent:
+            sent.add(s)
+            yield sse(s, e["kind"], e["payload"])
+
+
+async def sse_stream(run: Run, since: int = 0):
+    """先补发历史事件，再订阅实时；断线重连走同一个函数即可续看。"""
+    q = subscribe(run)
+    high = db.last_event(run.sid)
+    sent: set[int] = set()
+    try:
+        for f in _db_frames(run.sid, since, high, sent):
+            yield f
+        # 订阅后到「运行结束」之间可能又落了 session_title / done，重扫一次
+        final = db.last_event(run.sid)
+        if final > high:
+            for f in _db_frames(run.sid, high, final, sent):
+                yield f
+            high = final
+        if run.status not in ("queued", "running"):
+            while not q.empty():
+                seq, kind, payload = q.get_nowait()
+                if seq and (seq <= high or seq in sent):
+                    continue
+                if seq:
+                    sent.add(seq)
+                yield sse(seq, kind, payload)
+                if kind == "done":
+                    break
+            return
+        while True:
+            try:
+                seq, kind, payload = await asyncio.wait_for(q.get(), timeout=15)
+            except asyncio.TimeoutError:
+                yield ": keepalive\n\n"
+                if run.status not in ("queued", "running"):
+                    final = db.last_event(run.sid)
+                    if final > high:
+                        for f in _db_frames(run.sid, high, final, sent):
+                            yield f
+                    break
+                continue
+            if seq and (seq <= high or seq in sent):
+                continue
+            if seq:
+                sent.add(seq)
+            yield sse(seq, kind, payload)
+            if kind == "done":
+                break
+            if run.status not in ("queued", "running") and q.empty():
+                final = db.last_event(run.sid)
+                if final > high:
+                    for f in _db_frames(run.sid, high, final, sent):
+                        yield f
+                break
+    finally:
+        unsubscribe(run, q)
+
+
+def new_run(sid: str, text: str, idempotency_key: str = "") -> Run:
+    run_id = uuid.uuid4().hex[:12]
+    start_seq = db.last_event(sid)
+    sess = db.get_session(sid) or {}
+    workdir = str(sess.get("workdir") or "")
+    run = Run(run_id=run_id, sid=sid, inp=text,
+              model=str(config.cfg("DS_MODEL")), idempotency_key=idempotency_key,
+              start_seq=start_seq, workdir=workdir)
+    RUNS[run_id] = run
+    RUNS_BY_SID[sid] = run_id
+    if idempotency_key:
+        IDEMPOTENCY[(sid, idempotency_key)] = run_id
+    db.ensure_session(sid, text[:40])
+    db.create_run(run_id, sid, text, run.model, idempotency_key)
+    return run
+
+
+def cancel_run(run_id: str) -> bool:
+    run = RUNS.get(run_id)
+    if not run or run.status not in ("queued", "running"):
+        return False
+    run.cancel.set()
+    if run.pgid:
+        try:
+            os.killpg(run.pgid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    # 中断 await 点（模型流、审批等待、to_thread 等待），否则要等 180s 才响应
+    if run.task is not None and not run.task.done():
+        run.task.cancel()
+    return True
+
+
+def on_pgid(run: Run):
+    def _set(pid: int):
+        run.pgid = pid
+    return _set
+
+
+# ---------------------------------------------------------------- 审批
+
+async def ask_approval(run: Run, name: str, args: dict, g: security.Guard) -> tuple[bool, str]:
+    aid = uuid.uuid4().hex[:12]
+    fut = asyncio.get_running_loop().create_future()
+    PENDING[aid] = (fut, g.allow_always)
+    db.record_approval(aid, run.sid, name, args, g.reason or "需要批准",
+                       risk=g.risk, run_id=run.run_id, level=g.level)
+    await emit(run, "approval_request", {
+        "id": aid, "tool": name, "args": args,
+        "reason": g.reason, "risk": g.risk, "targets": g.targets or [],
+        "allow_always": g.allow_always, "timeout": int(config.cfg("APPROVE_TIMEOUT")),
+    })
+    try:
+        decision = await asyncio.wait_for(fut, int(config.cfg("APPROVE_TIMEOUT")))
+    except asyncio.TimeoutError:
+        decision = "timeout"                      # fail-safe：没批准就是拒绝
+    finally:
+        PENDING.pop(aid, None)
+    # forced 审批禁止「始终允许」，即便前端误传也降级为一次
+    if decision == "always" and not g.allow_always:
+        decision = "once"
+    allowed = decision in ("once", "always")
+    if decision == "always":
+        security.grant_always(run.sid, security.call_key(name, args))
+    db.finish_approval(aid, "approved" if allowed else "denied:" + decision, scope=decision)
+    await emit(run, "approval_result", {"id": aid, "decision": decision})
+    return allowed, decision
+
+
+def resolve_decision(aid: str, decision: str) -> tuple[bool, str]:
+    item = PENDING.get(aid)
+    if item is None or item[0].done():
+        return False, "该审批已过期或已处理（超时默认拒绝）"
+    if decision not in ("once", "always", "deny"):
+        return False, "decision 必须是 once / always / deny"
+    fut, allow_always = item
+    if decision == "always" and not allow_always:
+        return False, "该操作涉及工作区外/系统写入，禁止「本会话始终允许」"
+    fut.set_result(decision)
+    return True, ""
+
+
+# ---------------------------------------------------------------- 用量与压缩
+
+def estimate(msgs: list[dict]) -> int:
+    chars = sum(len(json.dumps(m, ensure_ascii=False)) for m in msgs)
+    return int(chars / 2.6)
+
+
+def render_for_summary(m: dict) -> str:
+    role = m["role"]
+    if role == "assistant" and m.get("tool_calls"):
+        calls = "\n".join(f"  调用 {t['function']['name']}({t['function']['arguments']})"
+                          for t in m["tool_calls"])
+        return f"[assistant]\n{(m.get('content') or '').strip()}\n{calls}"
+    if role == "tool":
+        return f"[tool:{m.get('tool_call_id','')}] {(m.get('content') or '')[:1500]}"
+    return f"[{role}] {(m.get('content') or '')[:2000]}"
+
+
+async def add_usage(run: Run, tin: int, tout: int) -> None:
+    if not (tin or tout):
+        return
+    run.in_tokens += tin
+    run.out_tokens += tout
+    cin = float(config.cfg("PRICE_IN_PER_M"))
+    cout = float(config.cfg("PRICE_OUT_PER_M"))
+    run.cost += tin / 1e6 * cin + tout / 1e6 * cout
+    db.add_usage(run.sid, run.run_id, run.model, tin, tout)
+    totals = db.usage_totals(run.sid)
+    await emit(run, "token_usage", {
+        "run_in": run.in_tokens, "run_out": run.out_tokens,
+        "run_total": run.in_tokens + run.out_tokens,
+        "session_total": totals["total_tokens"], "cost": round(totals["cost"], 6),
+        "pricing": bool(cin or cout),
+    })
+
+
+async def maybe_compact(run: Run, msgs: list[dict]) -> list[dict]:
+    est = estimate(msgs)
+    if config.cfg("COMPACT_USE_REAL_TOKENS") and run.in_tokens:
+        est = max(est, run.in_tokens)
+    await emit(run, "ctx_usage", {"est": est, "budget": int(config.cfg("CTX_BUDGET"))})
+    mode = str(config.cfg("COMPACT_MODE"))
+    if mode == "off" or est <= int(config.cfg("CTX_BUDGET")) or len(msgs) < int(config.cfg("KEEP_RECENT")) + 3:
+        return msgs
+
+    head = msgs[0] if msgs and msgs[0]["role"] == "system" else None
+    body = msgs[1:] if head else msgs[:]
+    cut = max(0, len(body) - int(config.cfg("KEEP_RECENT")))
+    while cut > 0 and cut < len(body) and body[cut]["role"] == "tool":
+        cut -= 1
+    middle, recent = body[:cut], body[cut:]
+    if not middle:
+        return msgs
+
+    dropped = len(middle)
+    if mode == "summary":
+        parts = [m["content"] for m in middle if m.get("compacted") and m.get("content")]
+        parts.append("\n".join(render_for_summary(m) for m in middle if not m.get("compacted")))
+        summary, (tin, tout) = await llm.summarize("\n\n".join(parts))
+        await add_usage(run, tin, tout)
+        if summary:
+            sm = {"role": "system", "compacted": True, "ts": time.time(),
+                  "content": "## 上下文摘要（系统压缩生成，继续据此工作）\n" + summary.strip()}
+            new_msgs = ([head] if head else []) + [sm] + recent
+            db.save_messages(run.sid, new_msgs)
+            await emit(run, "compaction", {"mode": "summary", "dropped": dropped,
+                                           "chars": len(summary), "est": est})
+            return new_msgs
+    new_msgs = ([head] if head else []) + recent
+    db.save_messages(run.sid, new_msgs)
+    await emit(run, "compaction", {"mode": "truncate", "dropped": dropped, "est": est})
+    return new_msgs
+
+
+# ---------------------------------------------------------------- 工具调用编排
+
+def _parallel_safe(name: str, args: dict) -> bool:
+    if name == "job":
+        return str(args.get("action")) in ("output", "status", "list")
+    return name in PARALLEL_SAFE
+
+
+async def execute_calls(run: Run, calls: list[dict]) -> list[tuple[str, tools.ToolResult]]:
+    """返回 [(tool_call_id, ToolResult)]，顺序与 calls 一致。"""
+    plans: list[dict] = []
+    for t in calls:
+        try:
+            args = json.loads(t["function"]["arguments"] or "{}")
+        except json.JSONDecodeError:
+            args = {}
+        name = t["function"]["name"]
+        g = security.guard(name, args)
+        key = security.call_key(name, args)
+        decision = "auto"
+        approved = True
+        if g.level != "auto":
+            if g.allow_always and security.is_always(run.sid, key):
+                decision = "rule"
+            else:
+                approved, decision = await ask_approval(run, name, args, g)
+        if g.level == "auto" and g.targets:
+            # 越界只读默认放行，仅记审计（右上角「审计」抽屉可见），会话流不显示
+            db.log_audit(run.sid, "outside_read",
+                         json.dumps([str(x) for x in g.targets], ensure_ascii=False),
+                         run.run_id)
+        # 每个工具调用都落一条守卫审计：auto / rule / once / always / deny 都记，
+        # 这样即使整轮都在工作区内免审批，审计页也一定有新增记录。
+        tgt = ", ".join(str(x) for x in (g.targets or [])[:3])
+        db.log_audit(run.sid, "guard",
+                     f"{name} · {g.level} · {decision}" + (f" · 目标 {tgt}" if tgt else ""),
+                     run.run_id)
+        plans.append({"id": t["id"], "name": name, "args": args, "guard": g,
+                      "approved": approved, "decision": decision})
+
+    results: dict[str, tools.ToolResult] = {}
+
+    async def one(plan: dict) -> None:
+        if run.cancel.is_set():
+            results[plan["id"]] = tools.ToolResult("[任务已取消]", "error")
+            return
+        if not plan["approved"]:
+            g = plan["guard"]
+            results[plan["id"]] = tools.ToolResult(
+                f"用户拒绝执行 {plan['name']}（{g.reason}）。不要重试同一操作；"
+                "请改用只读方式取证，或说明需要什么权限后再询问。", "error")
+            return
+        ctx = {
+            "sid": run.sid, "run_id": run.run_id, "workdir": run.workdir,
+            "cancel_event": run.cancel, "on_pgid": on_pgid(run),
+            "allow_outside": plan["guard"].level == "forced" and plan["approved"],
+            "bypass_sandbox": plan["guard"].level == "forced",
+        }
+        await emit(run, "tool_call", {"id": plan["id"], "name": plan["name"],
+                                     "args": plan["args"], "risk": plan["guard"].risk})
+        async with TOOL_SEM:
+            results[plan["id"]] = await asyncio.to_thread(
+                tools.run_tool, plan["name"], plan["args"], ctx)
+
+    parallel, sequential = [], []
+    for p in plans:
+        (parallel if p["approved"] and p["guard"].level == "auto"
+         and _parallel_safe(p["name"], p["args"]) else sequential).append(p)
+    if parallel:
+        await asyncio.gather(*(one(p) for p in parallel))
+    for p in sequential:
+        await one(p)
+
+    for p in plans:
+        r = results.get(p["id"]) or tools.ToolResult("[错误] 工具未返回结果", "error")
+        await emit(run, "observation", {
+            "id": p["id"], "name": p["name"], "text": r.text,
+            "view": r.view, "diff": r.diff, "meta": r.meta,
+        })
+    return [(p["id"], results.get(p["id"]) or tools.ToolResult("[错误] 工具未返回结果", "error"))
+            for p in plans]
+
+
+# ---------------------------------------------------------------- 主循环
+
+async def run_agent(run: Run, text: str) -> None:
+    status, last_error = "done", ""
+    final_answer = ""          # 最后一次不带工具调用的 assistant 回答，用于生成会话标题
+    # 每个 run 是独立 Task，contextvar 不会串到别的会话；守卫与工具都在同一上下文里
+    wd_token = config.SESSION_BASE.set(run.workdir or "")
+    sys_text = SYSTEM + library.system_context()
+    if run.workdir:
+        sys_text += (f"\n本次会话已锁定工作目录 `{run.workdir}`（相对工作区根）。"
+                     "所有相对路径都以该目录为基准，不要试图越出它；不指定 workdir 时默认就在该目录。")
+    try:
+        async with TURN_SEM:
+            db.update_run(run.run_id, status="running")
+            run.status = "running"
+            cfg_view = {
+                "sid": run.sid, "run_id": run.run_id, "model": run.model,
+                "max_steps": int(config.cfg("MAX_STEPS")),
+                "budget": int(config.cfg("CTX_BUDGET")),
+                "workdir_root": str(config.ROOT), "shell": config.SHELL_BIN,
+                "workdir": run.workdir or ".", "workdir_abs": str(config.session_base()),
+                "project_mode": bool(config.cfg("PROJECT_MODE")),
+                "bash_timeout": int(config.cfg("BASH_DEFAULT_TIMEOUT")),
+                "sandbox": security.seatbelt_ready(),
+                "compact_mode": str(config.cfg("COMPACT_MODE")),
+            }
+            await emit(run, "meta", cfg_view)
+            if config.cfg("PROJECT_MODE"):
+                await emit(run, "hint", {"text": SUMMARIZE_HINT})
+
+            msgs = db.load_messages(run.sid)
+            if not msgs:
+                msgs = [{"role": "system", "content": sys_text, "ts": time.time()}]
+            elif msgs[0].get("role") == "system" and not msgs[0].get("compacted"):
+                msgs[0] = {"role": "system", "content": sys_text, "ts": msgs[0].get("ts") or time.time()}
+            msgs.append({"role": "user", "content": text, "ts": time.time()})
+            db.save_messages(run.sid, msgs)
+
+            if config.cfg("GIT_AUTO_SNAPSHOT"):
+                snap = await asyncio.to_thread(tools.run_git_snapshot, {"label": "turn start"},
+                                               {"sid": run.sid, "run_id": run.run_id})
+                db.log_audit(run.sid, "git_snapshot", snap.text, run.run_id)
+
+            for step in range(int(config.cfg("MAX_STEPS"))):
+                if run.cancel.is_set():
+                    status = "cancelled"
+                    break
+                run.steps = step + 1
+                msgs = await maybe_compact(run, msgs)
+                c = await llm.stream_chat(db.to_api(msgs), run, emit)
+                await add_usage(run, c["usage"]["in"], c["usage"]["out"])
+
+                a: dict[str, Any] = {"role": "assistant", "content": c["content"] or None,
+                                     "ts": time.time()}
+                if c["tool_calls"]:
+                    a["tool_calls"] = [{"id": t["id"], "type": "function", "function": {
+                        "name": t["name"], "arguments": t["arguments"] or "{}"}}
+                        for t in c["tool_calls"]]
+                if config.cfg("THINKING") and c["reasoning"]:
+                    a["reasoning_content"] = c["reasoning"]
+                msgs.append(a)
+                if c["content"]:
+                    final_answer = c["content"]
+                    await emit(run, "answer_full", {"text": c["content"]})
+
+                if not c["tool_calls"]:
+                    db.save_messages(run.sid, msgs)
+                    break
+                pairs = await execute_calls(run, a["tool_calls"])
+                for tid, r in pairs:
+                    msgs.append({"role": "tool", "tool_call_id": tid,
+                                 "content": r.text, "ts": time.time()})
+                db.save_messages(run.sid, msgs)
+                if run.cancel.is_set():
+                    status = "cancelled"
+                    break
+            else:
+                status, last_error = "error", f"已达最大步数 {config.cfg('MAX_STEPS')}，本轮停止"
+                await emit(run, "error", {"message": last_error})
+    except asyncio.CancelledError:
+        status, last_error = "cancelled", "任务被取消"
+        run.cancel.set()
+        if run.pgid:
+            try:
+                os.killpg(run.pgid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+    except Exception as e:
+        status, last_error = "error", str(e)
+        await emit(run, "error", {"message": last_error})
+    finally:
+        if run.cancel.is_set() and status == "done":
+            status = "cancelled"
+        # 注意：run.status 必须等所有事件（含 session_title / done）发完再改，
+        # 否则 sse_stream 会在标题生成的网络往返窗口里提前退出，漏掉结尾事件。
+        run.ended_at = time.time()
+        # 自动标题（v0.4.3 用户方案）：把第一轮「问题-回答」发给与 Agent 同一个
+        # key / model 的接口，提示词「依据下述对话内容取一个中文标题，不要超过18字。」，
+        # 等回复，回复即标题。只在第一轮触发（auto_titled / title_manual 都会锁住）。
+        # 模型失败/超时才用本地整理的首句兜底，保证左侧永远有可读标题。
+        sess = db.get_session(run.sid)
+        need_title = bool(sess and not sess["title_manual"] and not sess["auto_titled"])
+        if need_title:
+            title, source, tin, tout = "", "fallback", 0, 0
+            if config.cfg("AUTO_TITLE") and status == "done":
+                try:
+                    # 不再外面套 asyncio.wait_for：HTTP 层已按 AUTO_TITLE_TIMEOUT 控制，
+                    # 双超时只会让正常的慢响应被误杀，然后显示「模型未返回」
+                    t, (tin, tout), err = await llm.generate_title(text, final_answer)
+                    if err:
+                        logger.warning("自动标题失败 sid=%s run=%s：%s", run.sid, run.run_id, err)
+                    if t:
+                        title, source = t, "model"
+                except Exception as e:
+                    logger.warning("自动标题异常 sid=%s：%s: %s", run.sid, type(e).__name__, e)
+            if not title:
+                # 兜底也不能是「把用户原话硬截 18 字」：去掉礼貌前缀、取第一个分句，
+                # 且永远不会把指令复述混进标题（v0.4.2）
+                title = llm.local_title(text)
+            if db.set_title(run.sid, title, manual=False):
+                if source == "model":
+                    await add_usage(run, tin, tout)
+                await emit(run, "session_title",
+                           {"sid": run.sid, "title": title, "source": source})
+        db.update_run(run.run_id, status=status, ended_at=run.ended_at,
+                      steps=run.steps, inp_tokens=run.in_tokens,
+                      out_tokens=run.out_tokens, total_tokens=run.in_tokens + run.out_tokens,
+                      cost=round(run.cost, 6), last_error=last_error)
+        await emit(run, "done", {
+            "status": status, "steps": run.steps, "run_id": run.run_id,
+            "in_tokens": run.in_tokens, "out_tokens": run.out_tokens,
+            "cost": round(run.cost, 6), "error": last_error,
+        })
+        run.status = status
+        config.SESSION_BASE.reset(wd_token)
+        if RUNS_BY_SID.get(run.sid) == run.run_id:
+            RUNS_BY_SID.pop(run.sid, None)

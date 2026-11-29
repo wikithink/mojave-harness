@@ -1,0 +1,32 @@
+# 运行时数据：含会话/审计/审批记录与本地密钥，绝不入库
+*.db
+*.db-journal
+*.sqlite3
+backups/
+logs/
+memory/
+data/
+
+# Python 缓存与虚拟环境
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.venv/
+venv/
+
+# macOS 杂项
+.DS_Store
+._*
+
+# 本地配置与密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.*
+config.local.*
+
+# 若日后想公开 memory 模板，取消下一行并放到 memory/*.example.md
+# !memory/*.example.md
