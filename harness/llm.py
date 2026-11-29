@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 import httpx
 
-from . import config, tools
+from . import config, net, tools
 
 log = logging.getLogger("harness.llm")
 
@@ -70,7 +70,8 @@ async def _post_json(client, url: str, payload: dict, *, tag: str, run=None):
             r = await client.post(url, headers=_headers(), json=payload)
         except RETRYABLE_EXC as e:
             if attempt >= max_retry:
-                raise RuntimeError(f"{tag}连接失败（已重试 {attempt} 次）：{type(e).__name__}: {e}") from e
+                raise net.NetworkFailure(
+                    f"{tag}连接失败（已重试 {attempt} 次）：{type(e).__name__}: {e}") from e
             d = retry_delay(None, attempt, base)
             log.warning("%s 连接异常，%.1fs 后第 %d 次重试：%s", tag, d, attempt + 1, e)
             if await wait_retry(run, d):
@@ -122,8 +123,11 @@ def _usage(chunk: dict) -> tuple[int, int]:
     return int(u.get("prompt_tokens", 0) or 0), int(u.get("completion_tokens", 0) or 0)
 
 
-async def stream_chat(messages: list[dict], run, emit: Callable) -> dict:
-    """上游 SSE 逐 delta 推给前端；返回累积的内容 / 思考 / 工具调用 / usage。"""
+async def _stream_once(messages: list[dict], run, emit: Callable, opts: dict) -> dict:
+    """一轮完整的上游请求：建立连接 → M01 退避重试 → 逐行读 SSE。
+
+    `opts` 由外层 `net.arun` 给：第一次是空字典（直连），失败后是代理参数。
+    """
     model = str(config.cfg("DS_MODEL"))
     acc: dict[str, Any] = {"content": "", "reasoning": "", "tool_calls": [],
                            "usage": {"in": 0, "out": 0}}
@@ -133,7 +137,7 @@ async def stream_chat(messages: list[dict], run, emit: Callable) -> dict:
 
     max_retry, base = _retry_budget()
     attempt = 0
-    async with httpx.AsyncClient(timeout=timeout) as client:
+    async with httpx.AsyncClient(timeout=timeout, **opts) as client:
         async def send(body: dict):
             req = client.build_request("POST", url, headers=_headers(), json=body)
             return await client.send(req, stream=True)
@@ -146,7 +150,7 @@ async def stream_chat(messages: list[dict], run, emit: Callable) -> dict:
                 r = await send(payload)
             except RETRYABLE_EXC as e:
                 if attempt >= max_retry:
-                    raise RuntimeError(
+                    raise net.NetworkFailure(
                         f"模型接口连接失败（已重试 {attempt} 次）：{type(e).__name__}: {e}") from e
                 d = retry_delay(None, attempt, base)
                 log.warning("模型接口连接异常，%.1fs 后第 %d 次重试：%s", d, attempt + 1, e)
@@ -179,7 +183,8 @@ async def stream_chat(messages: list[dict], run, emit: Callable) -> dict:
                 if attempt >= max_retry:
                     body = (await r.aread()).decode("utf-8", "replace")
                     await r.aclose()
-                    raise RuntimeError(f"模型接口 {r.status_code}（已重试 {attempt} 次）: {body[:600]}")
+                    raise net.NetworkFailure(
+                        f"模型接口 {r.status_code}（已重试 {attempt} 次）: {body[:600]}")
                 d = retry_delay(r, attempt, base)
                 log.warning("模型接口 %s，%.1fs 后第 %d 次重试", r.status_code, d, attempt + 1)
                 await r.aclose()
@@ -194,46 +199,64 @@ async def stream_chat(messages: list[dict], run, emit: Callable) -> dict:
                 raise RuntimeError(f"模型接口 {r.status_code}: {body[:600]}")
             break
 
+        # 流一旦开始逐行读，就绝不能整轮重发：会重复吐出已推给前端的 delta。
+        # 这里把中途断开包装成普通 RuntimeError 并切断 __cause__，外层 arun
+        # 认不出网络失败，自然既不会换代理、也不会重发。`from None` 是刻意的。
         try:
-            async for line in r.aiter_lines():
-                if run.cancel.is_set():
-                    await r.aclose()
-                    break
-                if not line.startswith("data:"):
-                    continue
-                raw = line[5:].strip()
-                if raw == "[DONE]":
-                    break
-                try:
-                    chunk = json.loads(raw)
-                except json.JSONDecodeError:
-                    continue
-                tin, tout = _usage(chunk)
-                if tin or tout:
-                    acc["usage"]["in"] += tin
-                    acc["usage"]["out"] += tout
-                choices = chunk.get("choices") or []
-                if not choices:
-                    continue
-                d = choices[0].get("delta") or {}
-                if d.get("content"):
-                    acc["content"] += d["content"]
-                    await emit(run, "answer", {"text": d["content"]}, persist=False)
-                if config.cfg("THINKING") and d.get("reasoning_content"):
-                    acc["reasoning"] += d["reasoning_content"]
-                    await emit(run, "thought", {"text": d["reasoning_content"]}, persist=False)
-                for tc in d.get("tool_calls") or []:
-                    i = int(tc.get("index", 0))
-                    while len(acc["tool_calls"]) <= i:
-                        acc["tool_calls"].append({"id": "", "name": "", "arguments": ""})
-                    t = acc["tool_calls"][i]
-                    t["id"] = tc.get("id") or t["id"]
-                    f = tc.get("function") or {}
-                    t["name"] = f.get("name") or t["name"]
-                    t["arguments"] += f.get("arguments") or ""
+            try:
+                async for line in r.aiter_lines():
+                    if run.cancel.is_set():
+                        await r.aclose()
+                        break
+                    if not line.startswith("data:"):
+                        continue
+                    raw = line[5:].strip()
+                    if raw == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(raw)
+                    except json.JSONDecodeError:
+                        continue
+                    tin, tout = _usage(chunk)
+                    if tin or tout:
+                        acc["usage"]["in"] += tin
+                        acc["usage"]["out"] += tout
+                    choices = chunk.get("choices") or []
+                    if not choices:
+                        continue
+                    d = choices[0].get("delta") or {}
+                    if d.get("content"):
+                        acc["content"] += d["content"]
+                        await emit(run, "answer", {"text": d["content"]}, persist=False)
+                    if config.cfg("THINKING") and d.get("reasoning_content"):
+                        acc["reasoning"] += d["reasoning_content"]
+                        await emit(run, "thought", {"text": d["reasoning_content"]}, persist=False)
+                    for tc in d.get("tool_calls") or []:
+                        i = int(tc.get("index", 0))
+                        while len(acc["tool_calls"]) <= i:
+                            acc["tool_calls"].append({"id": "", "name": "", "arguments": ""})
+                        t = acc["tool_calls"][i]
+                        t["id"] = tc.get("id") or t["id"]
+                        f = tc.get("function") or {}
+                        t["name"] = f.get("name") or t["name"]
+                        t["arguments"] += f.get("arguments") or ""
+            except Exception as e:                  # noqa: BLE001
+                raise RuntimeError(
+                    "模型接口 SSE 流中途断开，本轮结束（不重发，避免重复输出）："
+                    f"{type(e).__name__}: {e}") from None
         finally:
             await r.aclose()
+    return acc
 
+
+async def stream_chat(messages: list[dict], run, emit: Callable) -> dict:
+    """上游 SSE 逐 delta 推给前端；返回累积的内容 / 思考 / 工具调用 / usage。
+
+    外层 `net.arun` 负责「直连优先，连不上换代理再试一轮」，内层是 M01 的
+    429 / 5xx 退避重试。两者都只在请求建立阶段生效，SSE 开始读后不重发。
+    """
+    acc = await net.arun(lambda opts: _stream_once(messages, run, emit, opts),
+                         "模型接口")
     acc["tool_calls"] = [t for t in acc["tool_calls"] if t["name"]]
     return acc
 
@@ -357,18 +380,24 @@ async def generate_title(user_text: str, answer_text: str) -> tuple[str | None, 
         "max_tokens": 64,
         "thinking": {"type": "disabled"},      # 关键：标题不走思考
     }
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=10.0)) as c:
-            r = await _post_json(c, _chat_url(), payload, tag="标题接口")
-            if r.status_code == 400 and "thinking" in payload:
+    async def once(opts: dict) -> dict:
+        pl = dict(payload)
+        async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=10.0), **opts) as c:
+            r = await _post_json(c, _chat_url(), pl, tag="标题接口")
+            if r.status_code == 400 and "thinking" in pl:
                 body = (await r.aread()).decode("utf-8", "replace")
                 if "thinking" in body.lower():       # 兼容端点不认识该参数
-                    payload = {k: v for k, v in payload.items() if k != "thinking"}
-                    r = await _post_json(c, _chat_url(), payload, tag="标题接口")
+                    pl = {k: v for k, v in pl.items() if k != "thinking"}
+                    r = await _post_json(c, _chat_url(), pl, tag="标题接口")
             if r.status_code != 200:
                 body = (await r.aread()).decode("utf-8", "replace")
+                if net.is_retryable_status(r.status_code):
+                    raise net.NetworkFailure(f"标题接口 {r.status_code}: {body[:300]}")
                 raise RuntimeError(f"标题接口 {r.status_code}: {body[:300]}")
-            data = r.json()
+            return r.json()
+
+    try:
+        data = await net.arun(once, "标题接口")
         u = data.get("usage") or {}
         msg = ((data.get("choices") or [{}])[0].get("message") or {})
         raw = msg.get("content") or ""
@@ -393,16 +422,22 @@ async def summarize(text: str) -> tuple[str | None, tuple[int, int]]:
         "messages": [{"role": "system", "content": SUMMARIZER},
                      {"role": "user", "content": text[-int(config.cfg("SUMMARIZE_MAX_INPUT")):]}],
     }
-    try:
-        url = str(config.cfg("DS_BASE_URL")).rstrip("/") + "/chat/completions"
-        async with httpx.AsyncClient(timeout=60.0) as c:
+    url = str(config.cfg("DS_BASE_URL")).rstrip("/") + "/chat/completions"
+
+    async def once(opts: dict):
+        async with httpx.AsyncClient(timeout=60.0, **opts) as c:
             r = await _post_json(c, url, payload, tag="摘要接口")
             if r.status_code != 200:
+                if net.is_retryable_status(r.status_code):
+                    raise net.NetworkFailure(f"摘要接口 {r.status_code}")
                 log.warning("摘要接口 %s，本轮降级为硬截断", r.status_code)
                 return None, (0, 0)
             data = r.json()
             u = data.get("usage") or {}
             return (data["choices"][0]["message"]["content"],
                     (int(u.get("prompt_tokens", 0) or 0), int(u.get("completion_tokens", 0) or 0)))
+
+    try:
+        return await net.arun(once, "摘要接口")
     except Exception:
         return None, (0, 0)

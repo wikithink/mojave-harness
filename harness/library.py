@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import config
+from . import config, net
 
 KINDS = {"memory": "memory", "skills": "skills"}
 FILE_RE = re.compile(r"^[A-Za-z0-9_\-\u4e00-\u9fff]{1,48}\.md$")
@@ -265,16 +265,22 @@ def _fetch(url: str) -> str:
             ("10.", "192.168.", "169.254.", "172.16.", "172.17.", "172.18.",
              "172.19.", "172.2", "172.30.", "172.31.")):
         raise ValueError("不允许导入内网地址")
+    def once(opts: dict) -> str:
+        with httpx.Client(timeout=15.0, follow_redirects=True,
+                          headers={"User-Agent": "mojave-harness/1.0"}, **opts) as c:
+            r = c.get(url.strip())
+        if r.status_code != 200:
+            raise ValueError(f"链接返回 {r.status_code}")
+        if len(r.content) > MAX_BYTES:
+            raise ValueError(f"远程内容超过 {MAX_BYTES // 1024}KB 上限")
+        return r.content.decode("utf-8", "replace")
+
     try:
-        r = httpx.get(url.strip(), timeout=15.0, follow_redirects=True,
-                      headers={"User-Agent": "mojave-harness/1.0"})
+        return net.run(once, "技能链接导入")
+    except ValueError:
+        raise
     except Exception as e:
         raise ValueError(f"拉取失败：{type(e).__name__}: {e}")
-    if r.status_code != 200:
-        raise ValueError(f"链接返回 {r.status_code}")
-    if len(r.content) > MAX_BYTES:
-        raise ValueError(f"远程内容超过 {MAX_BYTES // 1024}KB 上限")
-    return r.content.decode("utf-8", "replace")
 
 
 def import_item(kind: str, name: str, url: str = "", content: str = "") -> dict:

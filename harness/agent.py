@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import config, db, library, llm, security, tools
+from . import config, db, library, llm, net, security, tools
 
 SYSTEM = """你是一个在本机工作区里干活的 Agent。工作区根目录由启动时指定，每次 bash 都是新 shell，
 不要假设上一次的 cd 仍然生效；要进子目录就给 bash 传 workdir 参数（相对工作区），
@@ -414,7 +414,7 @@ async def run_agent(run: Run, text: str) -> None:
     final_answer = ""          # 最后一次不带工具调用的 assistant 回答，用于生成会话标题
     # 每个 run 是独立 Task，contextvar 不会串到别的会话；守卫与工具都在同一上下文里
     wd_token = config.SESSION_BASE.set(run.workdir or "")
-    sys_text = SYSTEM + library.system_context()
+    sys_text = SYSTEM + library.system_context() + net.system_hint()
     if run.workdir:
         sys_text += (f"\n本次会话已锁定工作目录 `{run.workdir}`（相对工作区根）。"
                      "所有相对路径都以该目录为基准，不要试图越出它；不指定 workdir 时默认就在该目录。")

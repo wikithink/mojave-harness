@@ -18,7 +18,7 @@ from typing import Any
 
 import httpx
 
-from . import config, db, llm
+from . import config, db, llm, net
 
 # ---------------------------------------------------------------- 独立提示词
 
@@ -168,18 +168,24 @@ async def review_command(command: str, tool: str = "", risk: str = "",
         "thinking": {"type": "disabled"},
     }
     timeout = max(3.0, float(config.cfg("REVIEW_TIMEOUT") or 20))
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=10.0)) as c:
-            r = await c.post(llm._chat_url(), headers=llm._headers(), json=payload)
-            if r.status_code == 400 and "thinking" in payload:
+    async def once(opts: dict) -> dict:
+        pl = dict(payload)
+        async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=10.0), **opts) as c:
+            r = await c.post(llm._chat_url(), headers=llm._headers(), json=pl)
+            if r.status_code == 400 and "thinking" in pl:
                 body = (await r.aread()).decode("utf-8", "replace")
                 if "thinking" in body.lower():
-                    payload = {k: v for k, v in payload.items() if k != "thinking"}
-                    r = await c.post(llm._chat_url(), headers=llm._headers(), json=payload)
+                    pl = {k: v for k, v in pl.items() if k != "thinking"}
+                    r = await c.post(llm._chat_url(), headers=llm._headers(), json=pl)
             if r.status_code != 200:
                 body = (await r.aread()).decode("utf-8", "replace")
+                if net.is_retryable_status(r.status_code):
+                    raise net.NetworkFailure(f"复核接口 {r.status_code}: {body[:300]}")
                 raise RuntimeError(f"复核接口 {r.status_code}: {body[:300]}")
-            data = r.json()
+            return r.json()
+
+    try:
+        data = await net.arun(once, "AI复核接口")
     except Exception as e:                       # noqa: BLE001 - 明确回报，不吞
         return None, f"模型请求失败：{e}"
 

@@ -9,6 +9,7 @@ import contextvars
 import os
 import tempfile
 from pathlib import Path
+from urllib.parse import urlparse
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 HERE = PACKAGE_DIR.parent
@@ -103,6 +104,10 @@ DEFAULTS: dict = {
     # 推理强度：主对话请求里的 reasoning_effort 参数值，默认 high。
     # 与 THINKING（是否输出思考过程）是两件事：前者控制模型推理深度，后者控制前端展示。
     "REASONING_EFFORT": "high",               # low | medium | high
+    # 外网代理：默认关。开启后所有外网请求先直连，连不上再用本地代理重试一次。
+    # 典型值是 Clash / Surge 一类本机 HTTP 代理端口。
+    "PROXY_ENABLED": False,
+    "WEB_PROXY": "http://127.0.0.1:7890",
     # 模型调用重试（429 / 5xx / 连接抖动）。0 = 关闭重试。
     "LLM_RETRY_MAX": 2,
     "LLM_RETRY_BASE_DELAY": 0.8,              # 秒，指数退避的基数，单次上限 8s
@@ -197,7 +202,7 @@ FLOAT_KEYS = {"PRICE_IN_PER_M", "PRICE_OUT_PER_M", "SEARCH_TIMEOUT", "REVIEW_TIM
 NON_NEGATIVE_INT_KEYS = frozenset({"EVENT_RETENTION_DAYS", "BACKUP_KEEP", "LLM_RETRY_MAX"})
 BOOL_KEYS = {"THINKING", "COMPACT_USE_REAL_TOKENS", "WEB_SEARCH",
              "SEARCH_FALLBACK_LOCAL", "GIT_AUTO_SNAPSHOT", "ALLOW_OUTSIDE_READ",
-             "AUTO_TITLE"}
+             "AUTO_TITLE", "PROXY_ENABLED"}
 
 RUNTIME: dict = {}
 
@@ -266,6 +271,12 @@ def validate_cfg(key: str, value) -> tuple[bool, str]:
             return False, f"{key} 必须为正整数"
     if key in ("DS_BASE_URL", "SEARCH_BASE_URL") and value and not str(value).startswith(("http://", "https://")):
         return False, f"{key} 必须是 http(s) URL"
+    if key == "WEB_PROXY":
+        s = str(value or "").strip()
+        if s:
+            u = urlparse(s)
+            if u.scheme not in ("http", "https") or not u.hostname:
+                return False, "代理地址必须是 http:// 或 https:// 开头且带主机名，例如 http://127.0.0.1:7890"
     return True, ""
 
 

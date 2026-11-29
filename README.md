@@ -2,7 +2,7 @@
 
 在 **macOS 10.14 Mojave** 上用**纯 Python 3.12** 跑起来的、个人本机自用的 Agent Web 应用：把大模型、TAO 循环、bash 执行、文件读写、会话持久化、流式输出与审批守卫装进一个只监听 `127.0.0.1` 的小服务里。
 
-> 版本过程与逐次实机反馈已迁到 [`docs/release.md`](docs/release.md)；架构见 [`docs/architecture.md`](docs/architecture.md)；全部参数、安装与使用见 [`docs/user-guide.md`](docs/user-guide.md)；许可见 [`LICENSE`](LICENSE)（MIT）。
+> 版本过程与逐次实机反馈已迁到 [`docs/release.md`](docs/release.md) 的 `## v0.5.12` 合并章节（v0.5.12 全部同版本补充收在一处）；架构见 [`docs/architecture.md`](docs/architecture.md)；全部参数、安装与使用见 [`docs/user-guide.md`](docs/user-guide.md)；许可见 [`LICENSE`](LICENSE)（MIT）。
 
 ---
 
@@ -23,9 +23,10 @@
 - **守卫是混合静态分析**，不是一堆正则：引号感知状态机 + heredoc 剥离 + 递归替换体 + 白名单 + `Path.resolve()` 路径语义。六条口径自动放行，纯读系统文件也放行并记审计。
 - **两层 SSE 流**：上游 httpx 逐行读 `data:`、分片 `arguments` 按 index 缓冲拼完再解析；下游逐事件 flush，`seq` 作 SSE `id:` 兼断线补发游标。
 - **会话全持久**：SQLite 10 张表 + 事件补发 + 启动快照备份；上下文压缩、自动标题、精确到秒的时间戳、按天分组的会话列表。
-- **界面克制**：白天/黑夜、Markdown 渲染、过程整体折叠、审批徽标、输入右对齐 / 回复左对齐、复制按钮收进标题行。
+- **界面克制**：白天/黑夜、Markdown 渲染、过程整体折叠、审批徽标、输入右对齐 / 回复左对齐、复制按钮收进标题行、用户气泡标题为「我」而非「你」。
 - **启动即新会话页**：刷新不自动回到历史会话；会话区正中是绿色鲸鱼 Logo + 应用名 +「欢迎使用个人AI助手」，发出第一条消息（或上传附件）后整块消失。历史会话仍在左侧，点一下即可回去。
 - **滚动条跟随主题**：去掉贯穿全高的页面级滚动条（应用内部各区自己滚），`color-scheme` + `scrollbar-color` + WebKit 伪元素三套兜底，夜晚深轨道灰滑块、白天浅轨道，Mojave 老 Safari 也不冒白底。
+- **本地代理可选**：设置页开关 + 地址（默认 `http://127.0.0.1:7890`）。开启后所有外网请求**先直连、连不上自动改用代理再试一次**，覆盖联网搜索、模型主链路、标题/摘要、AI 复核、技能 URL 导入；默认关闭时行为完全不变。
 - **可管理**：记忆（`user.md` / `agent.md`）、技能文件夹（含 zip 导入）、搜索页、规则页、审计抽屉、后台任务、diff 下载、导出会话。
 - **AI 复核只辅助人工**：命令脱敏后交同 key/model 做结构化判断，一行三色结论；**不接进守卫判定链、不自动批准或拒绝**。
 
@@ -41,7 +42,8 @@
 | 会话 | SQLite 持久化、按天分组倒排、重命名/删除/导出、标题 hover 截断、孤儿附件清理、启动备份与 schema 自动迁移 |
 | 文件 | 上传白名单、附件常驻清单与真删、下载、diff 视图、Markdown 渲染与 XSS 转义、导出会话 MD |
 | 界面 | 搜索页（重置/折叠/跳转高亮）、规则页（七列/100 条分页/统计/AI复核单选/AI归纳预置）、设置页（保存反馈/推理强度）、记忆页、技能页、白天黑夜、新会话欢迎页（发消息后自动隐藏） |
-| 运维 | 运行时配置、`/health`、轮转日志、token 用量与费用、pytest 184 用例 + 本地 mock 模型 + 真实服务端到端 |
+| 网络 | 联网搜索多后端自动回退、本地代理（默认关，直连优先 / 失败换代理）、模型请求重试与流式不重发约束 |
+| 运维 | 运行时配置、`/health`、轮转日志、token 用量与费用、pytest 207 用例 + 本地 mock 模型 + 真实服务端到端 |
 
 **明确不做**（与「个人本机自用」冲突）：多用户鉴权、HTTPS 暴露、插件体系、子 Agent、多模态、远程沙箱；「AI归纳 / 规则启用 / 一键全停」为预置占位，后续再开放。
 
@@ -98,7 +100,7 @@ python app.py                         # http://127.0.0.1:8765
 
 **升级**：在 `mojave-harness` 的上一级目录 `unzip -o` 覆盖后重启即可。包里不含 `harness.db` / `workspace` / `uploads` / `logs` / `backups` / `memory` / `skills`，**数据天然全在，不用动数据库**；schema 变更启动时自动建表补列并先备份。升级后 **⌘⇧R 强刷**。
 
-**测试**：`make PY=python test`（conda 里没有 `python3.12` 这个命令名）→ 沙盒 183 passed / 1 skipped，Mojave 装了 CLT 应为 184 全绿。
+**测试**：`make PY=python test`（conda 里没有 `python3.12` 这个命令名）→ 沙盒 206 passed / 1 skipped，Mojave 装了 CLT 应为 207 全绿。
 
 完整环境变量、设置页配置、界面操作与验收清单见 [`docs/user-guide.md`](docs/user-guide.md)。
 
@@ -115,7 +117,7 @@ python app.py                         # http://127.0.0.1:8765
 | 文件 | 内容 |
 |---|---|
 | [`README.md`](README.md) | 本文件：产品是什么、特点、功能、依赖、快速部署 |
-| [`docs/release.md`](docs/release.md) | 从原型到 v0.5.12 的全部发布与开发记录、逐次实机反馈 |
+| [`docs/release.md`](docs/release.md) | 从原型到 v0.5.12 的全部发布与开发记录；**v0.5.12 的七轮同版本补充合并在 `## v0.5.12` 一节** |
 | [`docs/architecture.md`](docs/architecture.md) | 应用架构（含 **43 个后端接口清单**）/ 技术架构 / 数据架构、模块依赖、SQLite 表、安全边界 |
 | [`docs/user-guide.md`](docs/user-guide.md) | 全部环境变量与设置项、安装、界面使用、验收清单、已知边界 |
 | [`简版PRD.md`](简版PRD.md) | 功能点盘点与扩展建议（含逐版本实现对照） |

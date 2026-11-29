@@ -632,7 +632,7 @@ function setBody(node,text,asMd){
 }
 function bubble(role,text,ts){
   resetAnswer();
-  const who=role==='user'?'你':'Agent', t=fmtTime(ts);
+  const who=role==='user'?'我':'Agent', t=fmtTime(ts);
   const n=el(`<div class="msg ${role}"><div class="who"><span>${who}</span>${t?`<time>${t}</time>`:''}</div><div class="body${role==='assistant'?' md':''}"></div></div>`);
   setBody(n.querySelector('.body'),text,role==='assistant');
   scroll();return n;
@@ -1046,6 +1046,7 @@ const GROUPS={
   '上下文与压缩':['CTX_BUDGET','KEEP_RECENT','MAX_STEPS','COMPACT_MODE','COMPACT_USE_REAL_TOKENS','SUMMARIZE_MAX_INPUT'],
   '工具与并发':['MAX_OBS_CHARS','BASH_DEFAULT_TIMEOUT','BASH_MAX_TIMEOUT','MAX_CONCURRENT_TOOLS','MAX_CONCURRENT_TURNS','JOB_MAX','LONG_OUTPUT_CHARS'],
   '搜索':['WEB_SEARCH','SEARCH_BACKEND','SEARCH_BASE_URL','SEARCH_FALLBACK_LOCAL','SEARCH_TIMEOUT'],
+  '网络代理':['PROXY_ENABLED','WEB_PROXY'],
   '审批与安全':['APPROVE_TIMEOUT','ALLOW_OUTSIDE_READ','PROJECT_MODE','SANDBOX_MODE'],
   '用量与运维':['PRICE_IN_PER_M','PRICE_OUT_PER_M','GIT_AUTO_SNAPSHOT','EVENT_RETENTION_DAYS','BACKUP_KEEP','PORT'],
 };
@@ -1059,6 +1060,7 @@ const LABELS={AUTO_TITLE:'自动生成会话标题',AUTO_TITLE_TIMEOUT:'标题�
  MAX_CONCURRENT_TOOLS:'工具并发',MAX_CONCURRENT_TURNS:'轮次并发',JOB_MAX:'后台任务上限',LONG_OUTPUT_CHARS:'长输出折叠阈值',
  WEB_SEARCH:'启用联网搜索',SEARCH_BACKEND:'搜索后端（auto 推荐）',SEARCH_BASE_URL:'搜索服务地址',
  SEARCH_FALLBACK_LOCAL:'失败时提示本地检索',SEARCH_TIMEOUT:'搜索超时（秒）',
+ PROXY_ENABLED:'启用本地代理（直连优先，失败再走代理）',WEB_PROXY:'代理地址（如 http://127.0.0.1:7890）',
  APPROVE_TIMEOUT:'审批超时（秒）',ALLOW_OUTSIDE_READ:'允许读工作区外',PROJECT_MODE:'项目开发模式（启动限定）',SANDBOX_MODE:'OS 沙箱（启动限定）',
  PRICE_IN_PER_M:'输入单价/百万 token',PRICE_OUT_PER_M:'输出单价/百万 token',GIT_AUTO_SNAPSHOT:'每轮自动 git 快照',
  EVENT_RETENTION_DAYS:'事件保留天数(0=不清理)',BACKUP_KEEP:'备份保留份数',PORT:'端口（启动限定）'};
@@ -1238,7 +1240,7 @@ async function showSearch(){
     out.innerHTML=`<div class="note">共 ${ss.length} 个会话命中</div>`+ss.map((x,i)=>
       `<details class="sgroup"${i===0?' open':''}><summary><span class="st">${esc(x.title||'新会话')}</span>`+
       `<span class="chip">${x.total_hits} 处</span></summary><div class="sbody">`+
-      (x.hits||[]).map(h=>`<div class="shit"><span class="k">${h.role==='title'?'标题':h.role==='user'?'你':h.role==='assistant'?'Agent':'过程'}</span>`+
+      (x.hits||[]).map(h=>`<div class="shit"><span class="k">${h.role==='title'?'标题':h.role==='user'?'我':h.role==='assistant'?'Agent':'过程'}</span>`+
         `<a data-sid="${escAttr(x.sid)}" data-snip="${escAttr(h.snippet)}">${esc(h.snippet)}</a></div>`).join('')+
       '</div></details>').join('');
     out.querySelectorAll('.shit a').forEach(a=>a.onclick=e=>{

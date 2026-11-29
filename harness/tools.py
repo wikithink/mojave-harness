@@ -16,7 +16,7 @@ from pathlib import Path
 
 import httpx
 
-from . import config, db, security
+from . import config, db, net, security
 
 IGNORE_DIRS = {
     ".git", "node_modules", "__pycache__", ".venv", "venv", ".idea",
@@ -429,10 +429,12 @@ def parse_search_html(src: str, flavor: str, limit: int) -> list[str]:
     return []
 
 
-def _search_once(kind: str, query: str, limit: int, timeout: float) -> list[str]:
+def _search_once(kind: str, query: str, limit: int, timeout: float,
+                 opts: dict | None = None) -> list[str]:
     with httpx.Client(timeout=timeout, follow_redirects=True,
                       headers={"User-Agent": SEARCH_UA,
-                               "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}) as c:
+                               "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"},
+                      **(opts or {})) as c:
         if kind == "ddg-lite":
             r = c.post("https://lite.duckduckgo.com/lite/", data={"q": query})
         elif kind == "bing":
@@ -445,26 +447,35 @@ def _search_once(kind: str, query: str, limit: int, timeout: float) -> list[str]
 
 
 def _auto_search(query: str, limit: int, timeout: float) -> tuple[list[str], list[str]]:
-    """依次快速尝试，任何一个成功就返回；全部失败时把原因带出去。"""
+    """先按原来的顺序直连试一遍，整轮都拿不到结果才用代理把整轮再跑一遍。
+
+    不是「每个后端都双试」：那样最坏 6 次请求、耗时翻倍。整轮换路最坏
+    2× SEARCH_TIMEOUT，且 ddg 不通时 bing 直连成功就完全不碰代理。
+    """
     per = max(2.0, min(timeout / 3.0, 6.0))
     tried, errs = [], []
-    for kind in ("ddg-lite", "bing", "ddg-html"):
-        tried.append(kind)
-        try:
-            out = _search_once(kind, query, limit, per)
-            if out:
-                return out, tried
-            errs.append(f"{kind}: 无结果（可能反爬）")
-        except Exception as e:
-            errs.append(f"{kind}: {type(e).__name__}")
+    for opts in net.option_plan():
+        if opts:
+            errs.append("直连全部失败，改用代理重试一轮")
+            tried.append("via-proxy")
+        for kind in ("ddg-lite", "bing", "ddg-html"):
+            tried.append(kind)
+            try:
+                out = _search_once(kind, query, limit, per, opts)
+                if out:
+                    return out, tried
+                errs.append(f"{kind}: 无结果（可能反爬）")
+            except Exception as e:
+                errs.append(f"{kind}: {type(e).__name__}")
     return [], errs
 
 
-def _json_backend(kind: str, query: str, limit: int) -> list[str]:
+def _json_backend(kind: str, query: str, limit: int,
+                  opts: dict | None = None) -> list[str]:
     base = str(config.cfg("SEARCH_BASE_URL")).rstrip("/")
     key = str(config.cfg("SEARCH_API_KEY"))
     timeout = float(config.cfg("SEARCH_TIMEOUT"))
-    with httpx.Client(timeout=timeout) as c:
+    with httpx.Client(timeout=timeout, **(opts or {})) as c:
         if kind == "searxng":
             r = c.get(f"{base}/search", params={"q": query, "format": "json"})
             r.raise_for_status()
@@ -517,18 +528,32 @@ def run_web_search(args: dict, ctx=None) -> ToolResult:
         elif backend in ("ddg", "bing"):
             kinds = ("ddg-lite", "ddg-html") if backend == "ddg" else ("bing",)
             out, errs = [], []
-            for k in kinds:
-                try:
-                    out = _search_once(k, query, limit, timeout)
-                    if out:
-                        break
-                except Exception as e:
-                    errs.append(f"{k}: {type(e).__name__}")
+            for opts in net.option_plan():
+                if opts:
+                    errs.append("直连失败，改用代理重试")
+                for k in kinds:
+                    try:
+                        out = _search_once(k, query, limit, timeout, opts)
+                        if out:
+                            break
+                    except Exception as e:
+                        errs.append(f"{k}: {type(e).__name__}")
+                if out:
+                    break
             if not out:
                 return ToolResult(f"[错误] 联网搜索（{backend}）失败：{'; '.join(errs) or '无结果'}{hint}", "error")
             used = backend
         else:
-            out = _json_backend(backend, query, limit)
+            out, last = [], None
+            for opts in net.option_plan():
+                try:
+                    out = _json_backend(backend, query, limit, opts)
+                    if out:
+                        break
+                except Exception as e:                 # noqa: BLE001
+                    last = e
+            if not out and last is not None:
+                raise last
             used = backend
     except Exception as e:
         return ToolResult(f"[错误] 联网搜索（{backend}）失败：{type(e).__name__}: {e}{hint}", "error")
