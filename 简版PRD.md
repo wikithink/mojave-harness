@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 文档版本 | v3.3（功能盘点稿 + v0.3 实现对照 + v0.3.1 实机反馈 + v0.3.2 站点图标 + v0.4.0 十八项 + v0.4.1 九项 + v0.4.2 八项 + v0.4.3 标题方案 + v0.5.0 九项 + v0.5.1 五项 + v0.5.2 七项 + v0.5.3 守卫梳理 + v0.5.4 审批卡归位 + v0.5.5 标题截断 + v0.5.6 三条修订 + v0.5.7 推理强度 + v0.5.8 审计提示归位 + v0.5.9 提示彻底移除 + v0.5.10 删除按钮悬浮 + v0.5.11 搜索/AI复核/规则页 + v0.5.12 界面精简与分页 + 同版本文档重组 + 架构接口清单 + M01/M04 + 新会话欢迎页，见第 8~30 节） |
+| 文档版本 | v3.4（功能盘点稿 + v0.3 实现对照 + v0.3.1 实机反馈 + v0.3.2 站点图标 + v0.4.0 十八项 + v0.4.1 九项 + v0.4.2 八项 + v0.4.3 标题方案 + v0.5.0 九项 + v0.5.1 五项 + v0.5.2 七项 + v0.5.3 守卫梳理 + v0.5.4 审批卡归位 + v0.5.5 标题截断 + v0.5.6 三条修订 + v0.5.7 推理强度 + v0.5.8 审计提示归位 + v0.5.9 提示彻底移除 + v0.5.10 删除按钮悬浮 + v0.5.11 搜索/AI复核/规则页 + v0.5.12 界面精简与分页 + 同版本文档重组 + 架构接口清单 + M01/M04 + 新会话欢迎页 + 滚动条配色，见第 8~31 节） |
 | 日期 | 2026-11-27 |
 | 对应实现 | 盘点基准为 v0.2；**第 3 节的 P0/P1 已在 v0.3 全部实现**，实现包为 `mojave-harness.zip`（v0.3：`app.py` + `harness/` 6 模块 + `index.html` + `tests/` 32 用例） |
 | 运行环境 | macOS 10.14 Mojave + CPython 3.12 + fastapi / uvicorn / httpx；服务端纯 Python，前端单文件原生 HTML+JS |
@@ -1115,3 +1115,25 @@ v0.5.8 把十几行 `审计 · outside_read` 合并成一行放进折叠盒，�
 **验证**：新增 `tests/test_v0512e.py` 6 个用例——欢迎层 DOM 与 CSS 契约、init 不再自动恢复、四个切换点（发送 / 打开历史 / 新会话 / 删会话）、用 Node 真跑 `showWelcome()` 验证 `dataset` 在 1/0 间切换、`GET /` 返回 HTML 含欢迎层。全套 **178 passed / 1 skipped**（179 用例；沙盒无 git，Mojave 装 Xcode CLT 应为 179 全绿）。编译、前端 JS 语法、HTML 标签平衡、版本号不变全过。
 
 这轮纯前端，升级后**不需要动 `harness.db`**，但浏览器样式缓存建议 ⌘⇧R 强刷一次。
+
+---
+
+## 31. v0.5.12 同版本补充 · 滚动条与 footer 右缘（v3.4 追加）
+
+应用版本号仍是 `0.5.12`，纯 CSS、后端零改动、无 schema / 配置 / 依赖变更。
+
+| # | 截图反馈 | 真因与处理 |
+|---|---|---|
+| 1 | footer 右侧宽度太宽，右侧滚动条下方区域成黑色，白天也一样 | `body{height:100vh}` 但 html/body 没关溢出，浏览器在最右侧多生成一条**贯穿全高**的页面级滚动条；footer 深色背景铺到它左边，滚动条那一列在 footer 高度范围里就成了割裂黑带。补 `html,body{height:100%;overflow:hidden}`，滚动只交给 `#log` / `#sessions` / `#panelView`，最右侧白条消失、footer 右缘干净。之前 fixed 时代 `right:15px` 避让是权宜，static 布局下这才是根治 |
+| 2 | 夜晚模式下会话列表和页面滚动条是白色底色，刺眼 | 没设 `color-scheme`，Chromium/WebKit 默认亮色原生滚动条。`:root` 设 `dark`、light 色板设 `light`；两套 `--sb-track` / `--sb-thumb` / `--sb-thumb-hover`，`scrollbar-color` + `scrollbar-width:thin` 管新版引擎，`::-webkit-scrollbar` 五条伪元素兜 Mojave 老 Safari / Chrome。全部走变量，白天不会反向刺眼 |
+
+实现取舍：
+
+- 没有去动 footer 的宽高或 padding（它的 CSS 被 `test_v052.py` 精确固化，且上一轮用户明确要求去掉 `border-top` / `box-shadow`）。黑带来自浏览器在页面级额外画的那条滚动条，不是 footer 自己太宽，改 footer 尺寸只会把输入框挤歪。
+- 两套滚动条配色都用 CSS 变量，切换主题时 `document.documentElement.dataset.theme` 一改全生效，不需要 JS 额外遍历 DOM。
+- 同时保留标准属性与 WebKit 伪元素：新版 Chrome 以 `scrollbar-color` 为准，老 Safari 认 `::-webkit-scrollbar`，Mojave 上两种浏览器都能覆盖。
+- `color-scheme` 顺带让输入框、下拉框等原生控件在夜晚模式下也用暗色，不再出现白底控件。
+
+**验证**：新增 `tests/test_v0512f.py` 5 个用例——页面级滚动条已关但三个内部滚动容器仍可滚、dark/light 两套变量存在且亮度方向正确（深轨道 < 0.2、浅轨道 > 0.85、滑块与轨道对比不反）、两套引擎的滚动条规则齐全且未写死深色、footer 与主题切换 / 欢迎层契约未回归、版本号不变。全套 **183 passed / 1 skipped**（184 用例；沙盒无 git，Mojave 装 Xcode CLT 应为 184 全绿）。编译、前端 JS 语法、HTML 标签平衡全过。
+
+升级后 `harness.db` 不用动；**纯 CSS 改动，浏览器缓存建议 ⌘⇧R 强刷**。滚动条属于浏览器渲染，建议在 Mojave 的 Safari 和 Chrome 上各看一眼夜晚 / 白天两套。若系统开了「始终显示滚动条」，布局宽度会略变，但仍不会再出现贯穿全高的白条。

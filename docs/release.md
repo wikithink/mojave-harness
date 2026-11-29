@@ -3,6 +3,18 @@
 > 本文件收录 mojave-harness 从原型到 **v0.5.12** 的全部版本过程、实机反馈与修订说明，按时间倒序排列。
 > 产品说明、部署与参数请见根目录 `README.md` 和 `docs/user-guide.md`；架构见 `docs/architecture.md`。
 
+## v0.5.12 同版本补充（滚动条与 footer 右缘，应用版本号不变）
+
+实机截图反馈两条，查下来是同一个根因加一个遗漏：
+
+- **页面级滚动条**：`body{height:100vh}` 但 html/body 没关溢出，浏览器在最右侧又生成一条贯穿全高的系统滚动条。footer 深色背景铺到它左边，于是滚动条那一列在 footer 高度范围里形成一条割裂黑带；白天模式同样不协调。应用本来就只该让 `#log` / `#sessions` / `#panelView` 各自滚，补上 `html,body{height:100%;overflow:hidden}`，最右侧那条白条消失，footer 直接贴窗口右缘。之前 fixed 时代用 `right:15px` 避让是权宜，现在 static 布局 + 关掉 html 溢出才是根治。
+- **夜晚白色滚动条**：没设 `color-scheme`，Chromium/WebKit 默认亮色原生滚动条，会话列表与页面滚动条都是白底。现在 `:root` 设 `dark`、light 色板设 `light`，并给两套 `--sb-track` / `--sb-thumb` / `--sb-thumb-hover`；`scrollbar-color` + `scrollbar-width:thin` 管新版引擎，`::-webkit-scrollbar` 五条伪元素兜 Mojave 上较老的 Safari / Chrome。全部用变量，没有写死深色，白天不会反向刺眼。
+- footer CSS 一字未动（仍是 `position:static`），欢迎层、主题切换、管理页互斥都未回归。
+- 新增 `tests/test_v0512f.py` 5 个用例（无页面级滚动条但三个内部滚动容器仍在、dark/light 两套变量且亮度方向正确、两套引擎的滚动条规则齐全且不写死颜色、footer 与主题切换契约、版本不变）。全套 **183 passed / 1 skipped**（184 用例，沙盒无 git）。
+- **应用版本号保持 `0.5.12`**，无 schema 变更、无配置变更、无新依赖、后端零改动。
+
+---
+
 ## v0.5.12 同版本补充（新会话欢迎页，应用版本号不变）
 
 - 打开主页一律从**新会话页**开始：去掉 init 里「自动 `openSession` 最近一条历史会话 / 预建空会话」的逻辑，真正的会话仍由 `ensureSession()` 在第一次发送时创建。历史会话留在左侧列表，点一下就回去。

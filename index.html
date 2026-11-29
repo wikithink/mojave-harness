@@ -11,8 +11,20 @@
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <style>
-  :root{--bg:#0f1218;--panel:#171c25;--line:#2a3240;--fg:#e6e9ef;--dim:#8b97a8;--acc:#5ee2a0;--warn:#ffb454;--err:#ff7a7a;--blue:#7aa7ff;--purple:#c9a2ff;--wdsoft:#131a24}
+  :root{--bg:#0f1218;--panel:#171c25;--line:#2a3240;--fg:#e6e9ef;--dim:#8b97a8;--acc:#5ee2a0;--warn:#ffb454;--err:#ff7a7a;--blue:#7aa7ff;--purple:#c9a2ff;--wdsoft:#131a24;
+    color-scheme:dark;--sb-track:#12161e;--sb-thumb:#3b4759;--sb-thumb-hover:#53627a}
   *{box-sizing:border-box}
+  /* 应用自己管理滚动：#log / #sessions / #panelView 各自滚，不让 html 再冒一条贯穿全高的滚动条。
+     否则最右侧那条系统滚动条会一直延伸到 footer 高度，把 footer 右缘切成一条刺眼的黑带。 */
+  html,body{height:100%;overflow:hidden}
+  /* 滚动条配色跟随主题。color-scheme 管原生控件，scrollbar-color 管新版 Chromium，
+     ::-webkit-scrollbar 兜 Mojave 上较老的 Safari / Chrome。 */
+  *{scrollbar-width:thin;scrollbar-color:var(--sb-thumb) var(--sb-track)}
+  *::-webkit-scrollbar{width:10px;height:10px}
+  *::-webkit-scrollbar-track{background:var(--sb-track)}
+  *::-webkit-scrollbar-thumb{background:var(--sb-thumb);border:2px solid var(--sb-track);border-radius:7px}
+  *::-webkit-scrollbar-thumb:hover{background:var(--sb-thumb-hover)}
+  *::-webkit-scrollbar-corner{background:var(--sb-track)}
   body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;height:100vh;display:flex;flex-direction:column}
   header{display:flex;align-items:stretch;padding:0;border-bottom:1px solid var(--line);background:var(--panel);min-height:41px;flex-shrink:0}
   /* 应用名占满侧栏宽度并居中；token 条 / 状态 / 按钮整体右移到侧栏宽度的右边 */
@@ -291,6 +303,7 @@
     --bg:#f4f6f9;--panel:#ffffff;--line:#d9e0e9;--fg:#1e2733;--dim:#667385;
     --acc:#0f9d58;--warn:#a86400;--err:#c0392b;--blue:#2f6fd0;--purple:#7c4dbd;
     --wdsoft:#f2f5f9;
+    color-scheme:light;--sb-track:#e9eef5;--sb-thumb:#bcc8d7;--sb-thumb-hover:#9fadc0;
   }
   html[data-theme="light"] .bar{background:#e3e9f1}
   html[data-theme="light"] button{background:#eef2f7}
