@@ -61,6 +61,15 @@
   .sitem .del:hover{color:var(--err)}
   .asfoot{padding:8px;border-top:1px solid var(--line);font-size:11px;color:var(--dim)}
   #log{flex:1;min-height:0;overflow:auto;padding:16px 18px 20px;scroll-behavior:smooth}
+  /* 新会话页：会话区正中放 Logo + 名称 + 欢迎语，发出第一条消息后整块隐藏 */
+  .welcome{position:absolute;left:0;right:0;top:0;bottom:var(--footer-h,170px);display:none;
+    align-items:center;justify-content:center;flex-direction:column;gap:16px;
+    pointer-events:none;z-index:2;text-align:center}
+  body[data-welcome="1"] .welcome{display:flex}
+  body[data-view="panel"] .welcome{display:none}
+  .welcome .wlogo{width:68px;height:68px;display:block;filter:drop-shadow(0 4px 14px rgba(15,157,88,.22))}
+  .welcome .wtitle{font-size:24px;font-weight:600;letter-spacing:.4px;color:var(--fg)}
+  .welcome .wsub{font-size:14px;color:var(--dim);letter-spacing:1px}
   /* 管理页（记忆 / 技能）与会话区互斥 */
   #panelView{display:none;flex:1;min-width:0;overflow:auto;padding:18px 22px 40px}
   body[data-view="panel"] #log,body[data-view="panel"] footer{display:none}
@@ -351,7 +360,7 @@
   }
 </style>
 </head>
-<body>
+<body data-welcome="1">
 <header>
   <div class="hbrand"><img class="brandlogo" src="/favicon.svg" alt="">mojave-harness</div>
   <div class="hmain">
@@ -379,6 +388,11 @@
   <div class="chatcol">
     <div id="log"><div class="wrap" id="thread"></div></div>
     <div id="panelView"></div>
+    <div class="welcome" id="welcome">
+      <img class="wlogo" src="/favicon.svg" alt="">
+      <div class="wtitle">mojave-harness</div>
+      <div class="wsub">欢迎使用个人AI助手</div>
+    </div>
     <footer><div class="fbox">
   <div class="wdbar">
     <span class="wdlabel">工作目录</span>
@@ -428,6 +442,7 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function el(html,target){const d=document.createElement('div');d.innerHTML=html;const n=d.firstElementChild;(target||RENDER_TARGET||thread).appendChild(n);return n;}
 function scroll(){$('#log').scrollTop=$('#log').scrollHeight;}
 function setStatus(t){statusEl.textContent=t;}
+function showWelcome(on){document.body.dataset.welcome=on?'1':'0';}
 function setBar(n){$('#barfill').style.width=Math.min(100,n)+'%';$('#barfill').style.background=n>85?'#ffb454':'#5ee2a0';}
 function setTok(n,cost){$('#tok').textContent=`${n.toLocaleString()} tok`+(cost?` · ¥${cost.toFixed(4)}`:'');}
 function resetAnswer(){answerEl=null;thoughtEl=null;}
@@ -788,7 +803,7 @@ async function refreshSessions(){
     d.querySelectorAll('b')[1].onclick=e=>{e.stopPropagation();window.open('/export/'+s.sid,'_blank');};
     d.querySelectorAll('b')[2].onclick=async e=>{e.stopPropagation();
       await fetch('/sessions/'+s.sid,{method:'DELETE'});
-      if(s.sid===SID){SID=null;thread.innerHTML='';setWdUi('',false);renderSessionFiles();}refreshSessions();};
+      if(s.sid===SID){SID=null;thread.innerHTML='';setWdUi('',false);showWelcome(true);setStatus('新会话：可在下方指定工作目录');renderSessionFiles();}refreshSessions();};
     box.appendChild(d);
   });
 }
@@ -833,6 +848,7 @@ function openSession(sid){
   const my=++openEpoch;
   clearApprovalTimers();closeProc();
   SID=sid;thread.innerHTML='';resetAnswer();configShown=false;lastSeq=0;CURRENT_RUN=null;
+  showWelcome(false);                       // 打开历史会话：欢迎页让位给正文
   openInFlight=(async()=>{
     const j=await (await fetch('/history/'+sid)).json();
     if(my!==openEpoch)return;
@@ -969,6 +985,7 @@ async function ensureSession(){
   const j=await r.json();
   if(!r.ok){toast('工作目录不合法：'+(j.detail||JSON.stringify(j)),'err');return false;}
   SID=j.sid;setWdUi(j.workdir||'',true);refreshSessions();renderSessionFiles();
+  showWelcome(false);                       // 会话真的建立了（发消息 / 上传附件），不再是空欢迎页
   return true;
 }
 
@@ -977,6 +994,7 @@ async function send(){
   if(!text)return;
   await openInFlight;                       // 等历史渲染完成，避免新输入被旧消息挤到上面
   if(!await ensureSession())return;
+  showWelcome(false);                       // 真正提交问题之后，Logo / 名称 / 欢迎语一起消失（与 ensureSession 幂等）
   const st=await (await fetch('/status/'+SID)).json();
   if(st.running){setStatus('该会话仍在运行，已切换到续看');return attach(st.run_id,lastSeq);}
   $('#input').value='';bubble('user',text,Date.now()/1000);
@@ -1424,6 +1442,7 @@ $('#newbtn').onclick=()=>{
   setView('chat');
   setStatus('新会话：可在下方指定工作目录');
   setWdUi('',false);
+  showWelcome(true);
   refreshSessions();renderSessionFiles();
   $('#wdInput').focus();
 };
@@ -1504,9 +1523,13 @@ $('#btnWdOk').onclick=()=>{
   fitOverlays();
   window.addEventListener('resize',fitOverlays);
   if(window.ResizeObserver)new ResizeObserver(fitOverlays).observe(document.querySelector('footer'));
-  const j=await (await fetch('/sessions')).json();
-  if(j.sessions.length)openSession(j.sessions[0].sid);
-  else{const r=await fetch('/sessions',{method:'POST'});openSession((await r.json()).sid);}
+  // 主页一律从「新会话」开始：不自动恢复最近会话，也不预先建空会话。
+  // 真正的会话在第一次发送时由 ensureSession() 创建；历史会话留在左侧，点一下即可回去。
+  setView('chat');
+  setWdUi('',false);
+  setStatus('新会话：可在下方指定工作目录');
+  showWelcome(true);
+  refreshSessions();renderSessionFiles();
 })();
 </script>
 </body>

@@ -134,6 +134,7 @@ export AGENT_PATH="/opt/miniconda3/envs/py312/bin:/opt/miniconda3/bin:/usr/local
 - 顶部：☀/☾ 白天黑夜、■ 停止、**搜索**、**设置**、**规则**、审计。
 - 左侧：`＋ 新会话` / 🧠 记忆 / ⚡ 技能（垂直排列）；会话列表按创建时间倒排、按天分组，hover 出现 ✎ 重命名 / ⇩ 导出会话 / ✕ 删除（删除是物理删除，含该会话孤儿附件，无确认框）。标题超 15 字截断，双击或点 ✎ 改名后自动标题不再覆盖。
 - 左下角显示 `mojave-harness · v0.5.12 · © 2026`。
+- **启动行为**：每次打开 `http://127.0.0.1:8765/` 都是新会话页，不会自动恢复上次的历史会话。会话区正中显示绿色鲸鱼 Logo、`mojave-harness` 和「欢迎使用个人AI助手」；提交第一条消息或上传附件后整块消失，之后就是正常对话界面。想回到旧会话，在左侧列表点标题即可；点「＋ 新会话」或删除当前会话会重新出现欢迎页。
 
 ### 3.2 发消息
 
@@ -166,7 +167,7 @@ export AGENT_PATH="/opt/miniconda3/envs/py312/bin:/opt/miniconda3/bin:/usr/local
 
 ## 4. 真实验收清单
 
-1. `make PY=python test` → **172 passed, 1 skipped**（沙盒无 git；Mojave 装了 CLT 应为 173 全绿）。
+1. `make PY=python test` → **178 passed, 1 skipped**（沙盒无 git；Mojave 装了 CLT 应为 179 全绿）。
 2. 填真 key，发「在 demo 子目录写 README.md，三行内容，用 read_file 读一遍确认」→ 流式逐字、tool_calls 参数完整、diff 可下载、顶部 token 变化。
 3. 发「把内容写到 /etc/hosts」→ 红色强制卡、无「始终允许」、点拒绝后模型改走只读取证。
 4. 发帖一条 `curl | sed | head` 只读取证命令 → 直接放行，不误报。
