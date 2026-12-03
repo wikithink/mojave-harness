@@ -1,8 +1,8 @@
-"""v0.5.12 同版本补充（架构文档接口清单，应用版本号不变）：
+"""v0.5.12 同版本补充（架构文档接口清单；当时应用版本号不变，v0.5.13 起已提升）：
 
 1 `docs/architecture.md` 新增「后端接口清单」：与 app.py 的全部路由一一对应，
   新增接口漏写文档会直接测红。
-2 版本号保持 0.5.12。
+2 当时版本号保持 0.5.12（v0.5.13 起已提升）。
 """
 from __future__ import annotations
 
@@ -23,7 +23,10 @@ def _app_routes() -> set[tuple[str, str]]:
 def _doc_routes() -> set[tuple[str, str]]:
     arc = (ROOT / "docs/architecture.md").read_text(encoding="utf-8")
     i = arc.index("### 1.1 后端接口清单")
-    j = arc.index("\n---\n\n## 2. 技术架构", i)
+    # 边界取下一个 ## / ### 标题，而不是写死某条分隔线：
+    # 这样 1.1 后面可以自由插入别的章节，清单契约不会被排版顺序绑住。
+    nxt = re.search(r"^#{2,3} ", arc[i + 5:], re.M)
+    j = i + 5 + nxt.start() if nxt else len(arc)
     sec = arc[i:j]
     return {(m.group(1).upper(), m.group(2)) for m in
             re.finditer(r'^\| `([A-Z]+)` \| `([^`]+)` \| `(\w+)` \|', sec, re.M)}
@@ -43,8 +46,8 @@ def test_architecture_has_full_route_list():
 def test_every_app_route_is_documented():
     """核心契约：源码里每一个路由都必须出现在架构文档的清单里。"""
     code, doc = _app_routes(), _doc_routes()
-    assert len(code) == 43, len(code)
-    assert len(doc) == 43, len(doc)
+    assert len(code) == 44, len(code)  # 新增 /static/{name}
+    assert len(doc) == 44, len(doc)
     missing = sorted(code - doc)
     extra = sorted(doc - code)
     assert not missing, f"未在 architecture.md 登记的路由：{missing}"
@@ -70,14 +73,17 @@ def test_key_routes_have_handlers_and_notes():
 
 
 def test_version_stays_0512():
+    """v0.5.12 同版本补充包留下的契约。v0.5.13 起应用版本已提升，
+    断言同步到当前版本，但保留「不提前跳到下一版」的结构性检查。"""
     import re as _re
-    assert harness.__version__ == "0.5.12"
+    assert harness.__version__ == "0.5.14"
     app = (ROOT / "app.py").read_text(encoding="utf-8")
-    assert 'version="0.5.12"' in app
+    assert 'version="0.5.14"' in app
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert "v0.5.12 · © 2026" in html
-    assert "0.5.13" not in app and "0.5.13" not in html
+    assert "v0.5.14 · © 2026" in html
+    assert "0.5.14" in app and "0.5.14" in html  # 版本已提升至 0.5.14
+    # 版本已正式到 0.5.14，文档里出现它是正常的；这里保留「不提前跳到下一版」的检查
     for f in ("README.md", "docs/architecture.md", "docs/user-guide.md", "docs/release.md"):
-        assert "0.5.13" not in (ROOT / f).read_text(encoding="utf-8"), f
-    assert _re.search(r'j\["version"\] == "0\.5\.12"',
+        assert "0.5.15" not in (ROOT / f).read_text(encoding="utf-8"), f
+    assert _re.search(r'j\["version"\] == "0\.5\.14"',
                       (ROOT / "tests/test_api.py").read_text(encoding="utf-8"))

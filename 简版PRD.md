@@ -1211,3 +1211,70 @@ README、user-guide、architecture 里的版本号与「版本过程」链接也
 `tests/test_proxy.py` 18 个用例：默认关闭 `option_plan() == [{}]`、开启后两段策略、非法代理自动禁用、`/config` 校验、同步 / 异步执行器换路、非网络异常不换、`can_retry` 关门、`NetworkFailure` 分类；搜索「直连整轮失败 → 代理整轮成功」与「bing 直连成功完全不碰代理」；**模型流式换代理成功**与**SSE 中途断开只建一个客户端**（硬约束）；四个调用点静态契约、设置页分组、system hint、版本不变。全套 **206 passed / 1 skipped**（207 用例；沙盒无 git，Mojave 装 Xcode CLT 应为 206 全绿）。
 
 残留边界如实说：① 真实 7890 代理是否可达、ddg 经代理能否拿到结果，只能在 Mojave 上实机验；② 开启后最坏耗时翻倍，`SEARCH_TIMEOUT` 偏小时建议调大到 12–15 秒；③ 若系统本身设了失效的 `HTTPS_PROXY`，直连阶段会先按它走、失败才换 7890，这是刻意为之（不破坏已有环境）；④ 模型主链路 429 属「额度用完」时换代理也救不了，会多花一次退避时间，必要时把 `LLM_RETRY_MAX` 调小。
+
+---
+
+## 补充：v0.5.13 提示词改造（对照 DeepSeek Harness）
+
+只做三件结构改动 + 六条文案，不改 schema / 前端布局 / 依赖 / 数据库表：
+
+1. **静态 SYSTEM + 动态 CONTEXT**：SYSTEM 只在会话首请求写一次；运行时事实走一条
+   带「取代先前快照」声明的 user 消息，内容不变不追加，变了才追加且不改写旧消息。
+2. **`AGENTS.md`**：工作区根读用户可编辑指令，8K 预算，更具体优先，明确不能覆盖系统安全规则。
+3. **循环卫生**：连续同参工具调用 3 / 5 / 8 次给一句建议性提醒，不阻止、不改写。
+
+六条文案：退出码免责（防非零退出码诱发重跑循环）、先读后写、外部内容视为数据、
+收尾点名产出、技能目录免责、后台任务口径。原文对照与「不照抄」的理由见
+`docs/prompt-notes.md`。
+
+当前验证状态：`pytest tests -q` → **245 passed / 1 skipped**（246 用例）。
+新增缺口：`AGENTS.md` 默认关闭；开启后仍在工作区内、模型可写，不能当安全边界；Prompt Caching 命中率未实测。
+
+**同版本收敛修订（0.5.13 内）**：复查后发现第一版把记忆、代理操作提示、工作目录锁定、
+`AGENTS.md` 塞进了自称「不是指令」的 CONTEXT，等于降级用户指令。已改回 system 通道
+（首请求写全、中途变化追加明确标为「用户指令」的更新消息），CONTEXT 只留运行时事实，
+`AGENTS.md` 加 `WORKSPACE_AGENTS` 开关且**默认关闭**。架构文档 1.2 节挪回 1.1 之后，
+路由清单测试边界改为「下一个标题」，历史版本测试名恢复。版本号保持 0.5.13。
+
+
+## 补充：v0.5.14 会话记录展示收尾（两分支同步）
+
+四条实机反馈一次性落地，应用版本 0.5.13 → **0.5.14**：
+
+| # | 反馈 | 处理 |
+|---|---|---|
+| 1 | 登录页主题按钮轮廓 | 仅 CentOS 分支，改 `transparent`，主页不动 |
+| 2 | 工作目录行占空间 | `setWdUi` locked 即 `display:none`，新会话恢复；`fitOverlays` 重算 |
+| 3 | 首条注入提示词显示成「我」 | `prompt.mark_inject()` 打标记 → 一张大写 `SYSTEM`、默认折叠卡，放在首个真实问题下 |
+| 4 | 压缩后记录缺一段 | `_archive_middle()` 写 `events.kind='archive'` → `/history.archives` → 前端折叠块 |
+
+不加表、`SCHEMA_VERSION` 仍 6、`db.to_api()` 剥掉 `inject` 不发给模型。
+新增 12 个用例，全套 **245 passed / 1 skipped**（246 用例）。限制：升级前
+已压缩的会话无法补回；注入消息合并成一张卡，位置轻微前移。
+
+## 补充：v0.5.14 同版本六条实机反馈（12-02 15:00，版本号不变）
+
+| # | 需求 | 落地 |
+|---|---|---|
+| 1 | 对话中出现两条一模一样气泡，切会话恢复正常 | `answer_full` else 分支登记 `answerEl`；新增 `answerFullSeen` 忽略终态后残留 delta；`endsWith` 重放保护；`__seq` 严格单调去重；`sse_stream` 对 `seq=0` 的运行结束队列一律不补发。两分支同源同修 |
+| 2 | 移动端「（点「发送」提交）」冗余 | 去掉文案与对应 IIFE placeholder 改写逻辑 |
+| 3 | `#log` 底 padding 20→10px | PC 与移动端断点同步 |
+| 4 | normal 级操作超时默认「允许一次」 | `_timeout_action()` 单点判定；仅 `approve+normal+allow_always` 放行，forced 与带风险标签仍拒绝；审计 `approved:timeout_once` |
+| 5 | 支持 Mermaid 纯内网渲染 | `static/mermaid.min.js` + `/static/{name}` 白名单路由 + 前端五处（相对路径脚本、fenced 容器、`renderMermaid` 降级与主题重渲、setBody rAF 触发）；无 CDN |
+| 6 | 版本号不变 | 仍 0.5.14 |
+
+新增 `tests/test_supp_1202.py`，同步六个旧断言，`architecture.md` 接口清单登记新路由。
+
+## 补充：v0.5.14 追加修订 · Mermaid 11.17.2 / 全屏缩放 / 归档保持渲染
+
+| # | 反馈 | 落地 |
+|---|---|---|
+| 1 | 部分 Mermaid 图形不支持 | 静态运行时 11.4.1 → **11.17.2**（3,572,661 字节），支持 `architecture-beta` / `packet-beta`；两分支同源，仍纯内网 |
+| 2 | 图默认撑满居中、点击全屏放大缩小 | 合并服务器实况版实现：`useMaxWidth:false` + `mmFit()` 等比居中 + `ResizeObserver`；`#mmZoom` 遮罩层克隆 SVG，滚轮/按钮缩放、Esc 关闭 |
+| 3 | 被压缩历史会话全变文本，要求保持渲染 | 方案 A：`ARCHIVE_*` 三参数保真（含图消息整条保留）→ `buildArchiveItem` 按角色分块、assistant 走 `markdown()` → `mmRenderIn()` 定向懒渲染，折叠跳过、展开分批画 8 张 |
+
+不改 `db.py` / `prompt.py` / `app.py` 路由与 `/history` 字段、压缩触发与摘要提示词；
+模型上下文与 token 不变。新增 `tests/test_supp_mermaid_archive.py` 8 例，同步
+`test_history_display.py`，全套 Mojave 263 / CentOS 324（各 1 skipped）。
+版本号不变，仍 0.5.14。
+

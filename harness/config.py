@@ -119,6 +119,11 @@ DEFAULTS: dict = {
     "SUMMARIZE_MODEL": "",                    # 空 = 同 DS_MODEL
     "SUMMARIZE_MAX_INPUT": 24000,
     "COMPACT_USE_REAL_TOKENS": False,
+    # 归档（压缩时只入库、供页面回看，不进模型上下文）
+    # 含 ```mermaid 的消息走 ARCHIVE_HARD_MAX_CHARS：图源码被截断就永远画不出来。
+    "ARCHIVE_MAX_CHARS": 32000,
+    "ARCHIVE_HARD_MAX_CHARS": 120000,
+    "ARCHIVE_REASONING_CHARS": 1200,          # 0 = 不保留思考过程
     # 工具
     "MAX_OBS_CHARS": 30000,
     "CLIP_TAIL_RATIO": 0.4,                  # 长输出截断时留给尾部的比例（报错/结论常在这里）
@@ -145,6 +150,9 @@ DEFAULTS: dict = {
     "EXTRA_PROTECTED_PATHS": "",              # 启动限定，逗号分隔
     "ALLOW_OUTSIDE_READ": True,               # 允许读工作区外（排障用），写一律审批
     "SANDBOX_MODE": "off",                    # off | seatbelt（启动限定）
+    # 工作区 AGENTS.md 默认不读：它在工作区内、模型写工作区免审批，等于给模型留了
+    # 一条改写自身指令的通道。要用必须显式打开，且它仍不是安全边界。
+    "WORKSPACE_AGENTS": False,
     # 搜索
     "WEB_SEARCH": True,
     # auto = 依次快速尝试 ddg / bing，都失败才明确报错（国内 ddg 常不可达）
@@ -195,14 +203,16 @@ INT_KEYS = {
     "MAX_CONCURRENT_TURNS", "JOB_MAX", "JOB_MAX_LOG_BYTES", "APPROVE_TIMEOUT",
     "SUMMARIZE_MAX_INPUT", "EVENT_RETENTION_DAYS", "BACKUP_KEEP", "LONG_OUTPUT_CHARS",
     "SEARCH_TIMEOUT", "AUTO_TITLE_TIMEOUT", "LLM_RETRY_MAX",
+    "ARCHIVE_MAX_CHARS", "ARCHIVE_HARD_MAX_CHARS", "ARCHIVE_REASONING_CHARS",
 }
 FLOAT_KEYS = {"PRICE_IN_PER_M", "PRICE_OUT_PER_M", "SEARCH_TIMEOUT", "REVIEW_TIMEOUT",
               "LLM_RETRY_BASE_DELAY", "CLIP_TAIL_RATIO"}
 # 这几个键 0 有明确语义（事件不清理 / 不保留备份 / 关闭重试），不能按「必须为正整数」拒掉
-NON_NEGATIVE_INT_KEYS = frozenset({"EVENT_RETENTION_DAYS", "BACKUP_KEEP", "LLM_RETRY_MAX"})
+NON_NEGATIVE_INT_KEYS = frozenset({"EVENT_RETENTION_DAYS", "BACKUP_KEEP", "LLM_RETRY_MAX",
+                                   "ARCHIVE_REASONING_CHARS"})
 BOOL_KEYS = {"THINKING", "COMPACT_USE_REAL_TOKENS", "WEB_SEARCH",
              "SEARCH_FALLBACK_LOCAL", "GIT_AUTO_SNAPSHOT", "ALLOW_OUTSIDE_READ",
-             "AUTO_TITLE", "PROXY_ENABLED"}
+             "AUTO_TITLE", "PROXY_ENABLED", "WORKSPACE_AGENTS"}
 
 RUNTIME: dict = {}
 

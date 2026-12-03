@@ -1,18 +1,14 @@
 # mojave-harness 架构笔记
 
-应用版本 0.5.12。这份文档是给自己看的：记代码现在长什么样、数据放在哪、改一处会影响什么。对得上的是 `app.py` 和 `harness/` 下的 9 个模块，接口清单和表结构都从源码抄的，改了代码记得回头改这里。
+应用版本 0.5.14。这份文档是给自己看的：记代码现在长什么样、数据放在哪、改一处会影响什么。对得上的是 `app.py` 和 `harness/` 下的 10 个模块，接口清单和表结构都从源码抄的，改了代码记得回头改这里。
 
 运行环境固定：macOS 10.14 Mojave、Python 3.12、单机个人使用、只监听 `127.0.0.1:8765`。不做鉴权，不做多用户。第 1 节含完整后端接口清单，第 3 节是全部表结构和两张数据图。
 
 图用 Mermaid 写，VS Code / Typora / GitHub 能直接渲染，纯文本读也不影响。
 
----
-
 ## 1. 应用架构
 
 浏览器是单文件 `index.html`，原生 JS 用 `fetch` 发消息、用 `ReadableStream` 读 SSE，没有 Node 也没有构建步骤。后端一个 Python 进程，uvicorn 起 FastAPI，43 个路由都在 `app.py`。一轮对话由 `agent.py` 的 TAO 循环驱动：调模型 → 解析分片 `tool_calls` → 过守卫 → 执行工具 → 观察结果回填 `messages` → 再调模型，直到没有工具调用为止。
-
-工作区根目录 `AGENT_ROOT` 只在启动时设，一个项目一个进程一个端口。会话可以再选一个子目录当工作目录，第一条消息发出后锁死。子进程用 `/bin/zsh -c`，Mojave 自带的 bash 停在 3.2，不碰它。
 
 ### 1.1 后端接口清单（43 个）
 
@@ -20,7 +16,7 @@
 
 `tests/test_v0512c.py` 会解析源码和这张表做集合比对，加接口忘了登记会测红。
 
-#### 页面与静态资源（5）
+#### 页面与静态资源（6）
 
 站点图标四个路由共用同一处理函数；Mojave Safari 不认 SVG favicon，ICO/PNG 是兜底。
 
@@ -31,6 +27,7 @@
 | `GET` | `/favicon.ico` | `site_icon` | 多尺寸 ICO（16/32/48/64） |
 | `GET` | `/favicon-32.png` | `site_icon` | 32px PNG |
 | `GET` | `/apple-touch-icon.png` | `site_icon` | iOS 触摸图标 |
+| `GET` | `/static/{name}` | `static_asset` | 本地 mermaid 运行时 11.17.2（白名单单文件，纯内网不打 CDN） |
 
 #### 会话与历史（8）
 
@@ -42,7 +39,7 @@
 | `POST` | `/sessions` | `new_session` | 新建会话，可指定工作区内的子目录 |
 | `DELETE` | `/sessions/{sid}` | `remove_session` | 删除会话：10 张表 + 孤儿附件清理（物理删除） |
 | `POST` | `/sessions/{sid}/title` | `rename_session` | 手动重命名；改过之后自动标题不再覆盖 |
-| `GET` | `/history/{sid}` | `history` | 恢复消息 / 审批 / `reviews` / 用量 / 工作目录 |
+| `GET` | `/history/{sid}` | `history` | 恢复消息（注入项带 `inject` 标记）/ 审批 / `reviews` / `archives` / 用量 / 工作目录 |
 | `GET` | `/events/{sid}` | `events` | 按 `since` 增量补发 SSE 事件（断线续看） |
 | `GET` | `/status/{sid}` | `status` | 当前是否在运行、最后事件序号 |
 | `GET` | `/export/{sid}` | `export_md` | 导出该会话为 Markdown |
@@ -127,6 +124,32 @@ AI 复核结果**只辅助人工**，不接入守卫判定链、不改审批状�
 | `GET` | `/health` | `health` | 健康检查与版本号 |
 
 约定：所有写操作都经过 `db_safe`（磁盘失败自动带数据回退内存库）；文件类接口统一走 `tools.safe()`；`AGENT_ROOT` 与会话工作目录在服务端解析，前端传不了绝对路径。
+
+---
+
+### 1.2 提示词分层（v0.5.13）
+
+借鉴 DeepSeek Harness 的一条做法：**静态规则与动态事实分开，追加而不改写**。
+关键是两个通道的角色不能混，system 里放指令，CONTEXT 里只放事实。
+
+- **system = 指令**。会话首请求一次性写进 `msgs[0]`：`agent.SYSTEM` 核心规则 +
+  用户长期记忆（`user.md` / `agent.md` 与技能索引）+ 代理操作提示 + 会话工作目录锁定 +
+  工作区 `AGENTS.md`（若开启）。之后不再改写 `msgs[0]`，保住 KV cache 前缀。
+  中途用户改了记忆或设置，就**追加**一条明确标注「这是用户给你的新指令」的更新消息，
+  绝不回头改旧消息，也绝不把偏好降级成自称「不是指令」的运行时事实。
+- **CONTEXT = 事实**。一条带固定前缀的 user 角色快照（`harness/prompt.py`），只列应用名、
+  模型名、工作区根、相对工作目录、Shell、运行模式、命令隔离、代理开关、超时/步数/预算。
+  开头声明「本快照取代先前的运行时上下文快照」；内容不变不追加，变了才追加一条新的。
+  `sid` / `run_id` 每轮都变，刻意排除；绝对路径、祈使句、操作建议一律不放——
+  那会跟 SYSTEM 的「路径一律相对工作区」打架。
+- **`AGENTS.md`**：`WORKSPACE_AGENTS` **默认关闭**。开启后从工作区根（以及更具体的会话目录）
+  读用户可编辑指令，8K 预算，超预算先丢宽泛文件、再截断最具体那份并写出可见通知。
+  它是用户指令，走 system 通道；因为文件在工作区内、模型写工作区免审批，**它不是安全边界**。
+- **循环提醒**：`RepeatTracker` 对连续完全相同的工具调用在 3 / 5 / 8 次给一句**建议**，
+  不阻止、不改写调用；`job` 的轮询动作列入 restart，避免把合理的等待当成死循环。
+
+没有引入注册表、段 order、变量插值或插件生命周期：11 个工具的单文件应用上那套是过度工程。
+对照原文与取舍见 [`docs/prompt-notes.md`](prompt-notes.md)。
 
 ---
 
@@ -407,8 +430,8 @@ flowchart LR
 |---|---|---|---|---|---|
 | sid | TEXT | 是（联合） | 联合主键前缀 | 会话 ID | 与 seq 组成 `(sid, seq)` |
 | seq | INTEGER | 是（联合） | 联合主键 | 事件序号 | 同时是 SSE 的 `id:` 和 `/events?since=` 的补发游标 |
-| kind | TEXT | 否 | 无 | 事件类型 | `answer` / `answer_full` / `thought` / `tool_call` / `observation` / `approval` / `approval_result` / `done` 等。`audit` 只落库不推 SSE |
-| payload | TEXT | 否 | 无 | 事件内容 JSON | 前端按 `\n\n` 切帧后按 kind 分派 |
+| kind | TEXT | 否 | 无 | 事件类型 | `answer` / `answer_full` / `thought` / `tool_call` / `observation` / `approval` / `approval_result` / `done` 等。`audit` 只落库不推 SSE；`archive` 是压缩时归档的早期消息，同样只落库、由 `/history` 取回折叠展示，不进实时会话流；前端按角色分块、assistant 走 Markdown，展开时才懒渲染其中的 Mermaid 图 |
+| payload | TEXT | 否 | 无 | 事件内容 JSON | 前端按 `\n\n` 切帧后按 kind 分派；`archive` 的 payload 含 `mode / dropped / summary / messages`，单条正文超过 4000 字会掐头去尾 |
 | ts | REAL | 否 | 无 | 事件时间 | 历史恢复按它把审批归到对应轮次 |
 
 #### approvals（审批记录）

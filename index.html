@@ -72,7 +72,7 @@
   .sitem:hover .del{opacity:1}
   .sitem .del:hover{color:var(--err)}
   .asfoot{padding:8px;border-top:1px solid var(--line);font-size:11px;color:var(--dim)}
-  #log{flex:1;min-height:0;overflow:auto;padding:16px 18px 20px;scroll-behavior:smooth}
+  #log{flex:1;min-height:0;overflow:auto;padding:16px 18px 10px;scroll-behavior:smooth}
   /* 新会话页：会话区正中放 Logo + 名称 + 欢迎语，发出第一条消息后整块隐藏 */
   .welcome{position:absolute;left:0;right:0;top:0;bottom:var(--footer-h,170px);display:none;
     align-items:center;justify-content:center;flex-direction:column;gap:16px;
@@ -118,6 +118,31 @@
   details.steps .stepsbody{padding:8px 8px 2px}
   details.steps .stepsbody .card{margin:0 0 8px}
   details.steps .stepsbody details.thought{margin:0 0 8px}
+/* 注入的系统提示词 / 压缩归档：默认折叠，不占版面 */
+details.syscard,details.archcard{border:1px solid var(--line);border-radius:9px;margin:0 0 12px;background:#141821;overflow:hidden}
+details.syscard>summary,details.archcard>summary{cursor:pointer;list-style:none;padding:7px 11px;font-size:11px;color:var(--dim);background:#1b222d;display:flex;align-items:center;gap:8px;user-select:none}
+details.syscard>summary::-webkit-details-marker,details.archcard>summary::-webkit-details-marker{display:none}
+details.syscard>summary::before,details.archcard>summary::before{content:'▸';font-size:12px;color:var(--acc);transition:transform .15s}
+details.syscard[open]>summary::before,details.archcard[open]>summary::before{transform:rotate(90deg)}
+details.syscard>summary:hover,details.archcard>summary:hover{color:var(--fg)}
+details.syscard>summary .lbl{letter-spacing:1.5px;font-weight:600;color:var(--blue)}
+details.archcard>summary .lbl{color:var(--warn)}
+details.syscard .sysbody,details.archcard .archbody{padding:8px 10px 10px;max-height:52vh;overflow:auto}
+details.syscard section,details.archcard section{margin:0 0 10px}
+details.syscard .sech,details.archcard .sech{font-size:10px;letter-spacing:.5px;color:var(--dim);margin-bottom:4px}
+details.syscard pre,details.archcard pre{margin:0;padding:8px 10px;background:#0f141c;border:1px solid var(--line);border-radius:6px;
+  font:11px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;color:var(--fg)}
+
+/* 归档卡：按消息分块，assistant 走 .md 渲染（含 mermaid），只是默认折叠 */
+details.archcard .archsum{margin:0 0 10px;padding:8px 10px;border:1px dashed #3a4250;border-radius:7px;background:#101720;white-space:pre-wrap;font-size:12px;color:var(--dim)}
+details.archcard .architem{margin:0 0 10px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);white-space:pre-wrap;font-size:12.5px}
+details.archcard .architem.assistant{white-space:normal}
+details.archcard .architem>.ah{font-size:10px;letter-spacing:.5px;color:var(--dim);margin-bottom:5px;display:flex;gap:8px}
+details.archcard .architem .body{white-space:pre-wrap;word-break:break-word}
+details.archcard .architem .body.md{white-space:normal}
+details.archcard .architem .archcalls{margin-top:6px;padding:6px 8px;border-radius:5px;background:#0d131b;color:var(--dim);font:11px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap}
+html[data-theme="light"] details.archcard .archsum{background:#f3f5f9;border-color:#d8dee8}
+html[data-theme="light"] details.archcard .architem .archcalls{background:#f6f8fb}
   /* 会话正文里的常驻附件清单，切换会话也不消失 */
   /* 附件清单常驻页面右下空白（footer 上方），不再插在会话顶部 */
   .sessionfiles{position:fixed;right:18px;bottom:calc(var(--footer-h, 170px) + 16px);z-index:6;width:min(238px,22vw);max-height:42vh;overflow:auto;
@@ -295,7 +320,7 @@
     .daygroup{display:none}
     .sitem{flex-shrink:0;max-width:150px}.asfoot{display:none}
     .fbtns{width:66px}
-    #log{padding:12px 12px 190px}
+    #log{padding:12px 12px 10px}
     .bar{display:none}
   }
   /* ---------------- 白天主题：只换色板，不改任何布局与尺寸 ---------------- */
@@ -346,6 +371,9 @@
   html[data-theme="light"] .apbadge.bad{background:#fbe4e4;color:#a32828}
   html[data-theme="light"] .apbadge.ok{background:#e1f3e8;color:#0b6b3a}
   html[data-theme="light"] details.thought{border-color:#c2cede;color:#5a6678}
+html[data-theme="light"] details.syscard,html[data-theme="light"] details.archcard{background:#fff}
+html[data-theme="light"] details.syscard>summary,html[data-theme="light"] details.archcard>summary{background:#f2f5f9}
+html[data-theme="light"] details.syscard pre,html[data-theme="light"] details.archcard pre{background:#f7f9fc;color:#334155;border-color:#d9e0e9}
   html[data-theme="light"] .toast{background:#ffffff;color:var(--fg);box-shadow:0 6px 24px rgba(30,45,70,.18)}
   html[data-theme="light"] .toast.err{color:#8c2b2b}
   html[data-theme="light"] .overlay{background:rgba(30,42,60,.42)}
@@ -372,6 +400,23 @@
     .sessionfiles{position:static;width:auto;max-height:none;box-shadow:none;margin:0 0 12px}
   }
 </style>
+<style>
+  /* Mermaid：```mermaid 代码块渲染成图。运行时是本地静态文件（v11.17.2），不打任何 CDN。 */
+  /* 图上不缩放成容器宽：SVG 按自然尺寸画，超出时容器横竖滚动；点击图片可全屏放大。 */
+  .md .mermaid-block{margin:0 0 10px;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:auto;text-align:center}
+  .md .mermaid-block svg{max-width:none!important;height:auto;cursor:zoom-in;display:block;margin:0 auto}
+  .md .mermaid-block .mermaid-err{color:var(--err);font:12px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;text-align:left}
+  .md .mermaid-block pre{margin:6px 0 0;text-align:left;white-space:pre-wrap;word-break:break-word;cursor:auto}
+  /* 全屏看图：遮罩层里放 SVG 克隆，滚轮 / 按钮缩放，Esc 或点空白关闭 */
+  #mmZoom{position:fixed;inset:0;z-index:99;display:none;background:rgba(6,9,14,.9)}
+  #mmZoom.on{display:flex;flex-direction:column}
+  #mmZoom .mzbar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-size:11px;color:var(--dim);flex-shrink:0}
+  #mmZoom .mzbar .fill{flex:1;min-width:4px}
+  #mmZoom .mzstage{flex:1;min-height:0;overflow:auto;padding:16px;display:block;text-align:center;cursor:default}
+  #mmZoom .mzstage svg{max-width:none!important;display:block;margin:0 auto}
+</style>
+<!-- 相对路径：<base href="/harness/"> 下自动解析成 /harness/static/…；根部署下是 /static/… -->
+<script defer src="static/mermaid.min.js"></script>
 </head>
 <body data-welcome="1">
 <header>
@@ -396,7 +441,7 @@
       <button class="nav" id="btnSkills"><span class="ico">⚡</span> 技能</button>
     </div>
     <div id="sessions"></div>
-    <div class="asfoot" id="asfoot">mojave-harness · v0.5.12 · © 2026</div>
+    <div class="asfoot" id="asfoot">mojave-harness · v0.5.14 · © 2026</div>
   </aside>
   <div class="chatcol">
     <div id="log"><div class="wrap" id="thread"></div></div>
@@ -444,6 +489,7 @@
 const $ = s => document.querySelector(s);
 const thread = $('#thread'), statusEl = $('#status');
 let SID=null, lastSeq=0, streaming=false, answerEl=null, thoughtEl=null, configShown=false;
+let answerFullSeen=false;   // 本轮 answer_full 终态已收到：后续残留 delta 一律忽略，防重复气泡
 let CURRENT_RUN=null, IDEM=null, LONG=2400, cfgCache=null, CUR_TS=0;
 let RENDER_TARGET=null, openEpoch=0, openInFlight=Promise.resolve();
 let ALLOWED_EXTS=null, WDPICK='';
@@ -458,7 +504,7 @@ function setStatus(t){statusEl.textContent=t;}
 function showWelcome(on){document.body.dataset.welcome=on?'1':'0';}
 function setBar(n){$('#barfill').style.width=Math.min(100,n)+'%';$('#barfill').style.background=n>85?'#ffb454':'#5ee2a0';}
 function setTok(n,cost){$('#tok').textContent=`${n.toLocaleString()} tok`+(cost?` · ¥${cost.toFixed(4)}`:'');}
-function resetAnswer(){answerEl=null;thoughtEl=null;}
+function resetAnswer(){answerEl=null;thoughtEl=null;answerFullSeen=false;}
 function toast(msg,kind='ok'){
   const t=$('#toast');t.textContent=msg;t.className='toast on '+(kind==='err'?'err':'ok');
   clearTimeout(t._timer);t._timer=setTimeout(()=>t.className='toast',2800);
@@ -537,6 +583,7 @@ function applyTheme(t){
   const b=$('#btnTheme');
   if(b){b.textContent=t==='light'?'☾':'☀';b.title=t==='light'?'切换到黑夜配色':'切换到白天配色';}
   try{localStorage.setItem('mh-theme2',t);}catch(e){}
+  setTimeout(function(){if(window.renderMermaid)window.renderMermaid(true);},0);
 }
 applyTheme(document.documentElement.dataset.theme||'light');
 $('#btnTheme').onclick=()=>applyTheme(document.documentElement.dataset.theme==='light'?'dark':'light');
@@ -587,8 +634,14 @@ function markdown(src){
       flushAll();
       const lang=ln.replace(/^\s*```/,'').trim(), buf=[];i++;
       while(i<lines.length&&!/^\s*```/.test(lines[i])){buf.push(lines[i]);i++;}
-      i++;
-      out.push(`<pre><code${lang?` data-lang="${esc(lang)}"`:''}>${esc(buf.join('\n'))}</code></pre>`);
+      const closed=i<lines.length;if(closed)i++;
+      // 流式输出时闭合反引号还没到：先按普通代码块显示，不提前渲染、不闪错误框
+      if(closed&&lang.toLowerCase()==='mermaid'){
+        const msrc=buf.join('\n');
+        out.push(`<div class="mermaid-block" data-src="${esc(msrc)}"><pre>${esc(msrc)}</pre></div>`);
+      }else{
+        out.push(`<pre><code${lang?` data-lang="${esc(lang)}"`:''}>${esc(buf.join('\n'))}</code></pre>`);
+      }
       continue;
     }
     if(/^\s*\|.*\|\s*$/.test(ln)&&/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[i+1]||'')){
@@ -624,11 +677,199 @@ function markdown(src){
   flushAll();
   return out.join('\n');
 }
+// ---------------------------------------------------------------- Mermaid：纯内网本地运行时
+function mermaidFallback(box,msg){
+  var src=(box.getAttribute('data-src')||'').trim();
+  box.innerHTML='';
+  if(msg){var e=document.createElement('div');e.className='mermaid-err';e.textContent=msg;box.appendChild(e);}
+  var pre=document.createElement('pre');pre.textContent=src;box.appendChild(pre);
+}
+// 图块自适应：默认把整张图等比缩到块宽（只缩不放），水平居中，
+// 让人先一眼看清全局；点击仍进全屏看原始尺寸 + 滚轮缩放。
+var MM_FIT_MAX=1;              // 放大上限：1=不放大（小图保持原始大小居中）
+function mmNatural(svg){
+  var vb=(svg.getAttribute('viewBox')||'').split(/[\s,]+/).map(Number);
+  if(vb.length===4&&vb[2]>0&&vb[3]>0)return {w:vb[2],h:vb[3]};
+  var w=(svg.width&&svg.width.baseVal&&svg.width.baseVal.value)||0;
+  var h=(svg.height&&svg.height.baseVal&&svg.height.baseVal.value)||0;
+  return (w>0&&h>0)?{w:w,h:h}:null;
+}
+function mmFit(box){
+  var svg=box.querySelector('svg');
+  if(!svg)return;
+  var nat=mmNatural(svg);
+  if(!nat)return;
+  box.dataset.mmW=String(box.clientWidth);        // 记住量过的宽度，避免高度变化触发回环
+  var cs=getComputedStyle(box);
+  var avail=box.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0);
+  if(!(avail>0))return;
+  var s=Math.max(.05,Math.min(avail/nat.w,MM_FIT_MAX));
+  var w=Math.round(nat.w*s),h=Math.round(nat.h*s);
+  svg.setAttribute('width',w);svg.setAttribute('height',h);
+  svg.style.width=w+'px';svg.style.height=h+'px';svg.style.maxWidth='none';
+  box.setAttribute('data-fit','1');
+  if(!box.title)box.title='点击全屏查看';
+}
+function mmFitLater(box){
+  mmFit(box);
+  requestAnimationFrame(function(){mmFit(box);});  // 渲染完当帧字体/布局未必就绪，下一帧再量一次
+  if(window._mmRO){try{window._mmRO.observe(box);}catch(e){}}
+}
+// 窗口变宽变窄、侧栏展开收起、切到移动端布局，都要重算；只有宽度变了才做
+if(window.ResizeObserver)window._mmRO=new ResizeObserver(function(es){
+  es.forEach(function(en){
+    var b=en.target;
+    if(b.dataset.mmW===String(b.clientWidth))return;
+    mmFit(b);
+  });
+});
+// 主题初始化抽成独立函数：主题切换时清空 data-done 并整块重建，供定向渲染复用
+function mmInitTheme(mm){
+  var theme=document.documentElement.dataset.theme==='light'?'default':'dark';
+  if(window._mmTheme===theme)return false;
+  window._mmTheme=theme;
+  document.querySelectorAll('.mermaid-block').forEach(function(n){
+    n.removeAttribute('data-done');n.innerHTML='';
+  });
+  try{mm.initialize({startOnLoad:false,theme:theme,securityLevel:'strict',
+    fontFamily:'ui-sans-serif,system-ui,sans-serif',
+    // useMaxWidth:false → SVG 保留自然宽高；消息里再由 mmFit() 按块宽等比缩到一屏可见
+    flowchart:{useMaxWidth:false},sequence:{useMaxWidth:false},gantt:{useMaxWidth:false},
+    class:{useMaxWidth:false},state:{useMaxWidth:false},er:{useMaxWidth:false}});}catch(e){}
+  return true;                                  // 主题变了：data-done 已清空，调用方重取一次
+}
+// 定向渲染：只画 root 下、且不在「已收起的 details」里的图；max 限制本批数量
+function mmRenderIn(root,max){
+  root=root||document;
+  var boxes=[];
+  root.querySelectorAll('.mermaid-block:not([data-done])').forEach(function(b){
+    if(boxes.length>=(max||Infinity))return;
+    if(b.closest('details:not([open])'))return;  // 折叠卡里的图，等展开再画
+    boxes.push(b);
+  });
+  if(!boxes.length)return 0;
+  var mm=window.mermaid||globalThis.mermaid;
+  if(!mm){boxes.forEach(function(b){mermaidFallback(b,'');});return boxes.length;}
+  if(mmInitTheme(mm))return mmRenderIn(root,max);  // 主题切换后整块重建，重取
+  boxes.forEach(function(box){
+    var src=(box.getAttribute('data-src')||'').trim();
+    if(!src)return;
+    box.setAttribute('data-done','1');
+    box.innerHTML='';
+    var host=document.createElement('div');host.className='mermaid';
+    host.textContent=src;                       // 原文直喂 mermaid，绝不经过 innerHTML
+    box.appendChild(host);
+    function fail(msg){mermaidFallback(box,'Mermaid 渲染失败：'+String(msg||''));}
+    var p;
+    try{p=mm.run({nodes:[host]});}
+    catch(e){fail(e&&e.message||e);return;}
+    // 渲染成功后按块宽等比缩放并居中；失败则回退成源码 + 红字
+    Promise.resolve(p).then(function(){mmFitLater(box);})
+      .catch(function(e){fail(e&&e.message||e);});
+  });
+  return boxes.length;
+}
+window.renderMermaidIn=mmRenderIn;
+window.renderMermaid=function(immediate){
+  clearTimeout(window._mmTimer);
+  window._mmTimer=setTimeout(function(){mmRenderIn(document);},immediate?0:250);
+};
+window.addEventListener('load',function(){if(window.renderMermaid)window.renderMermaid(true);});
+
+// ---------------------------------------------------------------- Mermaid 全屏看图
+// 点图 → 遮罩层里放一个 SVG 克隆（每次从 DOM 现克隆，不持有旧节点：
+// 主题切换会清空 data-done 并整块重建，缓存节点会变孤儿）。滚轮/按钮缩放，Esc 关闭。
+(function(){
+  var ov=null,svg=null,VW=0,VH=0,scale=1;
+  function apply(){
+    if(!svg)return;
+    var w=Math.max(1,Math.round(VW*scale)),h=Math.max(1,Math.round(VH*scale));
+    svg.setAttribute('width',w);svg.setAttribute('height',h);
+    svg.style.width=w+'px';svg.style.height=h+'px';svg.style.maxWidth='none';
+  }
+  function fitScale(){
+    var st=ov&&ov.querySelector('.mzstage');
+    if(!st||!VW||!VH)return 1;
+    var s=Math.min((st.clientWidth-32)/VW,(st.clientHeight-32)/VH);
+    return Math.max(.05,Math.min(1,s||1));
+  }
+  function build(){
+    ov=document.createElement('div');ov.id='mmZoom';
+    ov.innerHTML='<div class="mzbar"><span>Mermaid 图 · 滚轮缩放 · Esc 关闭</span><span class="fill"></span>'+
+      '<button class="tiny" data-z="out" title="缩小">－</button>'+
+      '<button class="tiny" data-z="reset" title="原始大小">1:1</button>'+
+      '<button class="tiny" data-z="in" title="放大">＋</button>'+
+      '<button class="tiny" data-z="fit" title="缩放到窗口">适应窗口</button>'+
+      '<button class="tiny" data-z="close" title="关闭">✕ 关闭</button></div>'+
+      '<div class="mzstage"></div>';
+    document.body.appendChild(ov);
+    ov.addEventListener('click',function(e){
+      var z=e.target.getAttribute&&e.target.getAttribute('data-z');
+      if(!z){if(e.target===ov||e.target.className==='mzstage')close();return;}
+      if(z==='close'){close();return;}
+      if(z==='in')scale=Math.min(8,scale*1.25);
+      else if(z==='out')scale=Math.max(.1,scale/1.25);
+      else if(z==='reset')scale=1;
+      else if(z==='fit')scale=fitScale();
+      apply();
+    });
+    ov.addEventListener('wheel',function(e){
+      if(!svg)return;
+      e.preventDefault();
+      var st=ov.querySelector('.mzstage'),sr=st.getBoundingClientRect(),r=svg.getBoundingClientRect();
+      var ox=(e.clientX-r.left)/Math.max(1,r.width),oy=(e.clientY-r.top)/Math.max(1,r.height);
+      scale=Math.min(8,Math.max(.1,scale*(e.deltaY<0?1.1:1/1.1)));
+      apply();
+      r=svg.getBoundingClientRect();
+      var offL=r.left-sr.left+st.scrollLeft,offT=r.top-sr.top+st.scrollTop;
+      st.scrollLeft=offL+ox*(VW*scale)-(e.clientX-sr.left);
+      st.scrollTop=offT+oy*(VH*scale)-(e.clientY-sr.top);
+    },{passive:false});
+  }
+  function close(){if(ov)ov.classList.remove('on');svg=null;}
+  function open(block){
+    var src=block.querySelector('svg');
+    if(!src)return;
+    if(!ov)build();
+    var st=ov.querySelector('.mzstage');
+    st.innerHTML='';
+    var c=src.cloneNode(true);
+    c.removeAttribute('style');
+    // 克隆体会和原图同处一个文档：把根 id 改成唯一值，并同步内部 <style> 里的 #id 选择器
+    var oid=c.getAttribute('id');
+    if(oid){
+      var nid=oid+'-zoom';
+      c.setAttribute('id',nid);
+      Array.prototype.forEach.call(c.querySelectorAll('style'),function(s){
+        s.textContent=s.textContent.split('#'+oid).join('#'+nid);
+      });
+    }
+    var vb=(c.getAttribute('viewBox')||'').split(/[\s,]+/).map(Number);
+    if(vb.length===4&&vb[2]>0&&vb[3]>0){VW=vb[2];VH=vb[3];}
+    else{var b=src.getBoundingClientRect();VW=Math.round(b.width)||800;VH=Math.round(b.height)||600;}
+    st.appendChild(c);svg=c;
+    ov.classList.add('on');
+    scale=fitScale();apply();
+    st.scrollLeft=Math.max(0,(st.scrollWidth-st.clientWidth)/2);
+    st.scrollTop=0;
+  }
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.mermaid-block');
+    if(!b||!b.closest('.md')||!b.querySelector('svg'))return;
+    open(b);
+  });
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape'&&ov&&ov.classList.contains('on'))close();
+  });
+})();
+
 function setBody(node,text,asMd){
   node._raw=text;
   if(!asMd){node.textContent=text;return;}
   if(node._raf)return;                    // 流式 delta 合并到一帧，避免逐字重排
-  node._raf=requestAnimationFrame(()=>{node._raf=null;node.innerHTML=markdown(node._raw||'');scroll();});
+  node._raf=requestAnimationFrame(()=>{node._raf=null;node.innerHTML=markdown(node._raw||'');
+    if(window.renderMermaid)window.renderMermaid();   // 复用同一帧，250ms 防抖吸收流式 delta
+    scroll();});
 }
 function bubble(role,text,ts){
   resetAnswer();
@@ -688,6 +929,7 @@ function card(title,body,cls='',chip='',diff=false,extra=''){
 
 const VIEW_ICON={terminal:'⌘',diff:'±',search:'⌕',files:'▤',text:'¶',error:'!'};
 function render(kind,p){
+  if(p.__seq&&p.__seq<=lastSeq)return;   // 入库事件 seq 严格单调：补发 / 重连重放直接丢弃
   lastSeq=Math.max(lastSeq,p.__seq||0);
   CUR_TS=p.ts||0;
   switch(kind){
@@ -704,13 +946,20 @@ function render(kind,p){
     case 'ctx_usage': setBar(Math.round(p.est/p.budget*100));break;
     case 'token_usage': setTok(p.session_total,p.pricing?p.cost:0);break;
     case 'answer':
+      // 终态已由 answer_full 确定：补发与队列交错产生的残留 delta 一律忽略，
+      // 否则会新建第二个气泡或把同一段文字再追加一遍。
+      if(answerFullSeen)break;
       if(!answerEl)answerEl=bubble('assistant','',CUR_TS);
-      {const b=answerEl.querySelector('.body');setBody(b,(b._raw||'')+p.text,true);scroll();}
+      {const b=answerEl.querySelector('.body');const cur=b._raw||'';
+       if(p.text&&cur.endsWith(p.text))break;          // 同一分片被重放：不重复追加
+       setBody(b,cur+p.text,true);scroll();}
       break;
     case 'answer_full':
-      // 实时与断线补发都走这里：覆盖而非追加，天然幂等
-      if(answerEl)setBody(answerEl.querySelector('.body'),p.text,true);
-      else bubble('assistant',p.text,CUR_TS);
+      // 实时与断线补发都走这里：覆盖而非追加。else 分支必须登记 answerEl，
+      // 否则紧接着的 delta 会再建一个气泡（刷新前出现两行相同文字的真因）。
+      if(!answerEl)answerEl=bubble('assistant',p.text,CUR_TS);
+      else setBody(answerEl.querySelector('.body'),p.text,true);
+      answerFullSeen=true;
       break;
     case 'thought':
       if(!procTarget())openProc();
@@ -754,7 +1003,8 @@ function render(kind,p){
       if(APPROVAL_TIMERS[p.id]){clearInterval(APPROVAL_TIMERS[p.id]);delete APPROVAL_TIMERS[p.id];}
       const tick=()=>{
         const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));
-        if(rs)rs.textContent=left>0?`剩余 ${left}s · 超时自动拒绝`:'已超时，等待服务端确认…';
+        const ta=p.timeout_action==='allow_once'?'超时自动允许一次':'超时自动拒绝';
+        if(rs)rs.textContent=left>0?`剩余 ${left}s · ${ta}`:'已超时，等待服务端确认…';
         if(left<=0){clearInterval(APPROVAL_TIMERS[p.id]);delete APPROVAL_TIMERS[p.id];}
       };
       tick();
@@ -771,7 +1021,8 @@ function render(kind,p){
       const rec=PROC_APPROVALS.find(x=>x.id===String(p.id||''));
       if(rec){rec.status=p.decision;renderApprovalBadge();}   // done 折叠后徽标仍更新
       const n=document.getElementById('ap-'+p.id);
-      if(n){const label={once:'已允许一次',always:'本会话已放行',deny:'已拒绝',timeout:'超时自动拒绝',rule:'已按规则放行'}[p.decision]||p.decision;
+      if(n){const label=p.auto&&p.decision==='once'?'超时自动允许一次'
+        :{once:'已允许一次',always:'本会话已放行',deny:'已拒绝',timeout:'超时自动拒绝',rule:'已按规则放行'}[p.decision]||p.decision;
         const st=document.getElementById('rs-'+p.id);if(st)st.textContent=label;
         if(p.decision==='deny'||p.decision==='timeout')n.classList.add('err');}
       break;
@@ -781,6 +1032,8 @@ function render(kind,p){
       setBar(0);setStatus('上下文已压缩');break;
     // v0.5.9：审计信息只在右上角「审计」抽屉查看，会话流里一个字都不显示。
     // 保留这个 case 是为了兼容旧会话 events 表里残留的 audit 事件（补发时静默忽略）。
+    // archive 只写库供 /history 折叠展示，不进会话流
+    case 'archive': break;
     case 'audit': break;
     case 'file_uploaded': uploadNote(p.path,p.size);renderSessionFiles();break;
     case 'session_title':
@@ -851,12 +1104,85 @@ function setWdUi(rel,locked){
   inp.placeholder='默认目录';
   inp.title=locked?'本会话工作目录已锁定，中途不可修改':'不指定即默认目录；点「选择目录」在工作区内挑一个文件夹';
   $('#btnPickDir').disabled=!!locked;
+  // 锁定后整行已无任何可操作性（目录不可改），隐藏腾出屏幕；PC / 移动端同一处逻辑。
+  // 新建会话或删除当前会话时 locked=false 会重新显示。
+  const bar=document.querySelector('.wdbar');
+  if(bar)bar.style.display=locked?'none':'flex';
+  requestAnimationFrame(fitOverlays);   // footer 变矮，右下附件浮层与欢迎层要重算
 }
 function wdValue(){
   const v=$('#wdInput').value.trim();
   return (v===''||v==='默认目录')?'':v;
 }
 
+// ---------------------------------------------------------------- 注入消息 / 压缩归档：默认折叠
+function mount(node){(RENDER_TARGET||thread).appendChild(node);return node;}
+function injectLabel(m){
+  if(m.inject==='summary')return '上下文摘要';
+  if(m.inject==='context')return '运行时上下文 / 指令更新';
+  return '系统提示词';
+}
+// ---------------------------------------------------------------- 归档卡：按角色分块，展开时懒渲染图
+function archWho(m){
+  const r=String(m.role||'?');
+  return r==='user'?'我':r==='assistant'?'Agent':r==='tool'?'工具结果':r==='system'?'系统':'?';
+}
+const ARCH_RENDER_MAX=8;          // 单次展开最多渲染几张图，避免一次展开几十张卡住主线程
+function buildArchiveItem(m){
+  const role=String(m.role||'?');
+  const it=document.createElement('div');it.className='architem '+role;
+  const h=document.createElement('div');h.className='ah';
+  h.textContent=archWho(m)+(m.name?' · '+m.name:'')+(m.ts?' · '+fmtTime(m.ts):'');
+  const b=document.createElement('div');
+  b.className='body'+(role==='assistant'?' md':'');
+  if(role==='assistant')b.innerHTML=markdown(String(m.content||''));  // 与实时回答同一套渲染/转义
+  else b.textContent=String(m.content||'');                          // 工具输出原文直出，不解析
+  it.appendChild(h);it.appendChild(b);
+  const tc=Array.isArray(m.tool_calls)?m.tool_calls:[];
+  if(tc.length){
+    const t=document.createElement('div');t.className='archcalls';
+    t.textContent=tc.map(x=>'调用 '+(x.name||'?')+(x.arguments?'('+x.arguments+')':'')).join('\n');
+    it.appendChild(t);
+  }
+  return it;
+}
+function buildSystemCard(injects){
+  const d=document.createElement('details');d.className='syscard';   // 不带 open → 默认收起
+  d.innerHTML='<summary><span class="lbl">SYSTEM</span><span class="cnt"></span><span style="flex:1"></span><span class="tt">点击展开 / 收起</span></summary>';
+  d.querySelector('.cnt').textContent=' · '+injects.length+' 段';
+  const box=document.createElement('div');box.className='sysbody';
+  injects.forEach(m=>{
+    const sec=document.createElement('section');
+    const h=document.createElement('div');h.className='sech';
+    h.textContent=injectLabel(m)+(m.ts?' · '+fmtTime(m.ts):'');
+    const pre=document.createElement('pre');pre.textContent=String(m.content||'');
+    sec.appendChild(h);sec.appendChild(pre);box.appendChild(sec);
+  });
+  d.appendChild(box);return d;
+}
+function buildArchiveCard(a){
+  const list=a.messages||[], n=a.dropped||list.length;
+  const d=document.createElement('details');d.className='archcard';   // 不带 open → 默认收起
+  d.innerHTML='<summary><span class="lbl">已压缩的早期对话</span><span class="cnt"></span><span style="flex:1"></span><span class="tt">点击展开 / 收起</span></summary>';
+  d.querySelector('.cnt').textContent=' · '+n+' 条';
+  const box=document.createElement('div');box.className='archbody';
+  const meta=document.createElement('div');meta.className='sech';
+  meta.textContent=(a.mode==='summary'?'已生成摘要':'硬截断')+(a.ts?' · '+fmtTime(a.ts):'');
+  box.appendChild(meta);
+  if(a.summary){
+    const s=document.createElement('div');s.className='archsum';
+    s.textContent='【上下文摘要】\n'+a.summary;
+    box.appendChild(s);
+  }
+  list.forEach(m=>box.appendChild(buildArchiveItem(m)));
+  d.appendChild(box);
+  // 关键：折叠时不渲染图。display:none 里量不到宽，部分图会测量失败并回退成红框。
+  d.addEventListener('toggle',()=>{
+    if(!d.open||!window.renderMermaidIn)return;
+    window.renderMermaidIn(box,ARCH_RENDER_MAX);   // 超过上限的，下次展开继续画
+  });
+  return d;
+}
 function openSession(sid){
   const my=++openEpoch;
   clearApprovalTimers();closeProc();
@@ -882,6 +1208,7 @@ function openSession(sid){
           const forced=['system_write','outside_write','sudo','hidden_exec'].includes(String(a.risk||''));
           const st=String(a.status||'');
           const label=st==='pending'?'等待批准…'
+            :st==='approved:timeout_once'?'超时自动允许一次'
             :st.indexOf('approved')===0?(a.scope==='always'?'本会话已放行':'已允许一次')
             :/timeout/.test(st)?'超时自动拒绝':'已拒绝';
           const pending=st==='pending';
@@ -913,13 +1240,28 @@ function openSession(sid){
           CUR_TS=saved;
         }
       };
-      j.messages.forEach(m=>{
+      // 注入消息（系统提示词 / 运行时上下文 / 指令更新 / 压缩摘要）不按原位置铺开，
+      // 统一收进一张默认折叠的 SYSTEM 卡，放在第一个真实用户问题下面。
+      const injects=[];
+      const real=(j.messages||[]).filter(m=>{
+        if(m.inject){injects.push(m);return false;}
+        return true;
+      });
+      const firstUser=real.findIndex(m=>m.role==='user');
+      // 压缩归档的早期对话放最前，默认折叠；页面记录不再缺一段
+      (j.archives||[]).forEach(a=>mount(buildArchiveCard(a)));
+      let sysDone=false;
+      const afterSystem=idx=>{
+        if(sysDone||!injects.length)return;
+        if(idx===firstUser||(firstUser<0&&idx===real.length-1)){
+          mount(buildSystemCard(injects));sysDone=true;
+        }
+      };
+      real.forEach((m,idx)=>{
         CUR_TS=m.ts||0;
-        if(m.role==='user'){flushApprovals(m.ts||0);closeProc();bubble('user',m.content||'',m.ts);return;}
-        if(m.role==='system'){if(m.compacted)card('上下文摘要',m.content,'warn','persisted');return;}
-        if(m.role==='assistant'){
+        if(m.role==='user'){flushApprovals(m.ts||0);closeProc();bubble('user',m.content||'',m.ts);}
+        else if(m.role==='assistant'){
           flushApprovals((m.ts||0)+2);       // 审批发生在工具调用之前 -> 本轮盒内最前
-          // 思考内容存在 messages.reasoning_content，切会话回来要能展开
           if(m.reasoning_content){
             if(!procTarget())openProc();
             const d=el('<details class="thought"><summary>思考过程（点击展开）</summary><div class="tb"></div></details>',procTarget());
@@ -927,10 +1269,12 @@ function openSession(sid){
           }
           if(m.content)bubble('assistant',m.content,m.ts);   // 最终回答留在盒外
           (m.tool_calls||[]).forEach(t=>card('调用工具 · '+t.function.name,t.function.arguments,'','history'));
-          return;
         }
-        if(m.role==='tool')card('观察 · 历史记录',m.content||'','','history');
+        else if(m.role==='tool')card('观察 · 历史记录',m.content||'','','history');
+        else if(m.role==='system')card('系统提示词',m.content||'','','history');  // 老库未标注时的兜底
+        afterSystem(idx);
       });
+      if(!sysDone&&injects.length)mount(buildSystemCard(injects));
       flushApprovals(Infinity);
       closeProc();
       CUR_TS=0;
@@ -951,12 +1295,16 @@ function parseSSE(buf,onEvent){
   let i;
   while((i=buf.indexOf('\n\n'))>=0){
     const block=buf.slice(0,i);buf=buf.slice(i+2);
-    let id=0,kind='message',data='';
+    let id=0,kind='message';const dataLines=[];
     block.split('\n').forEach(line=>{
       if(line.startsWith('id:'))id=parseInt(line.slice(3).trim(),10)||0;
       else if(line.startsWith('event:'))kind=line.slice(6).trim();
-      else if(line.startsWith('data:'))data+=line.slice(5).trim();
+      else if(line.startsWith('data:')){
+        const v=line.slice(5);dataLines.push(v.startsWith(' ')?v.slice(1):v);
+      }
     });
+    // 按 SSE 规范：多行 data 用 \n 相连；保留原文缩进与换行，不再逐行 trim 后裸拼接
+    const data=dataLines.join('\n');
     if(!data||data.startsWith(':'))continue;
     let p;try{p=JSON.parse(data);}catch(e){continue;}
     p.__seq=id;onEvent(kind,p);
@@ -972,7 +1320,10 @@ async function readStream(res,onDone){
       const {value,done}=await reader.read();
       if(done)break;
       buf+=dec.decode(value,{stream:true});
-      buf=parseSSE(buf,(k,p)=>{render(k,p);if(k==='done')gotDone=true;});
+      buf=parseSSE(buf,(k,p)=>{
+        try{render(k,p);}catch(e){console.warn('SSE 渲染异常',k,e);}  // 单帧失败不中断流、不触发重连
+        if(k==='done')gotDone=true;
+      });
     }
   }catch(e){card('连接中断',String(e),'warn');}
   return gotDone;
@@ -1043,11 +1394,11 @@ $('#overlay').onclick=e=>{if(e.target===$('#overlay'))closeDrawer();};
 const GROUPS={
   '会话':['AUTO_TITLE','AUTO_TITLE_TIMEOUT'],
   '模型':['DS_MODEL','DS_BASE_URL','THINKING','REASONING_EFFORT','SUMMARIZE_MODEL'],
-  '上下文与压缩':['CTX_BUDGET','KEEP_RECENT','MAX_STEPS','COMPACT_MODE','COMPACT_USE_REAL_TOKENS','SUMMARIZE_MAX_INPUT'],
+  '上下文与压缩':['CTX_BUDGET','KEEP_RECENT','MAX_STEPS','COMPACT_MODE','COMPACT_USE_REAL_TOKENS','SUMMARIZE_MAX_INPUT','ARCHIVE_MAX_CHARS','ARCHIVE_HARD_MAX_CHARS','ARCHIVE_REASONING_CHARS'],
   '工具与并发':['MAX_OBS_CHARS','BASH_DEFAULT_TIMEOUT','BASH_MAX_TIMEOUT','MAX_CONCURRENT_TOOLS','MAX_CONCURRENT_TURNS','JOB_MAX','LONG_OUTPUT_CHARS'],
   '搜索':['WEB_SEARCH','SEARCH_BACKEND','SEARCH_BASE_URL','SEARCH_FALLBACK_LOCAL','SEARCH_TIMEOUT'],
   '网络代理':['PROXY_ENABLED','WEB_PROXY'],
-  '审批与安全':['APPROVE_TIMEOUT','ALLOW_OUTSIDE_READ','PROJECT_MODE','SANDBOX_MODE'],
+  '审批与安全':['APPROVE_TIMEOUT','ALLOW_OUTSIDE_READ','PROJECT_MODE','SANDBOX_MODE','WORKSPACE_AGENTS'],
   '用量与运维':['PRICE_IN_PER_M','PRICE_OUT_PER_M','GIT_AUTO_SNAPSHOT','EVENT_RETENTION_DAYS','BACKUP_KEEP','PORT'],
 };
 const SEARCH_BACKENDS=['auto','ddg','bing','searxng','tavily','bocha','custom','off'];
@@ -1056,11 +1407,13 @@ const LABELS={AUTO_TITLE:'自动生成会话标题',AUTO_TITLE_TIMEOUT:'标题�
  DS_MODEL:'模型',DS_BASE_URL:'接口地址',THINKING:'思考模式',REASONING_EFFORT:'推理强度（reasoning_effort）',SUMMARIZE_MODEL:'摘要模型',
  CTX_BUDGET:'上下文预算（估算 token）',KEEP_RECENT:'保留最近条数',MAX_STEPS:'单轮最多步数',COMPACT_MODE:'压缩策略',
  COMPACT_USE_REAL_TOKENS:'用真实 token 触发压缩',SUMMARIZE_MAX_INPUT:'摘要输入上限',
+ ARCHIVE_MAX_CHARS:'归档单条正文上限（字）',ARCHIVE_HARD_MAX_CHARS:'含图的归档硬上限（字）',ARCHIVE_REASONING_CHARS:'归档保留思考过程（0=不保留）',
  MAX_OBS_CHARS:'输出截断',BASH_DEFAULT_TIMEOUT:'bash 默认超时',BASH_MAX_TIMEOUT:'bash 超时上限',
  MAX_CONCURRENT_TOOLS:'工具并发',MAX_CONCURRENT_TURNS:'轮次并发',JOB_MAX:'后台任务上限',LONG_OUTPUT_CHARS:'长输出折叠阈值',
  WEB_SEARCH:'启用联网搜索',SEARCH_BACKEND:'搜索后端（auto 推荐）',SEARCH_BASE_URL:'搜索服务地址',
  SEARCH_FALLBACK_LOCAL:'失败时提示本地检索',SEARCH_TIMEOUT:'搜索超时（秒）',
  PROXY_ENABLED:'启用本地代理（直连优先，失败再走代理）',WEB_PROXY:'代理地址（如 http://127.0.0.1:7890）',
+ WORKSPACE_AGENTS:'读取工作区 AGENTS.md（默认关，模型可写该文件）',
  APPROVE_TIMEOUT:'审批超时（秒）',ALLOW_OUTSIDE_READ:'允许读工作区外',PROJECT_MODE:'项目开发模式（启动限定）',SANDBOX_MODE:'OS 沙箱（启动限定）',
  PRICE_IN_PER_M:'输入单价/百万 token',PRICE_OUT_PER_M:'输出单价/百万 token',GIT_AUTO_SNAPSHOT:'每轮自动 git 快照',
  EVENT_RETENTION_DAYS:'事件保留天数(0=不清理)',BACKUP_KEEP:'备份保留份数',PORT:'端口（启动限定）'};
@@ -1270,6 +1623,7 @@ async function showRules(){
   const dt=x=>x?new Date(x*1000).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',
     hour:'2-digit',minute:'2-digit',second:'2-digit'}):'-';
   const stLabel=r=>{const x=String(r.status||'');return !x?'-'
+    :x==='approved:timeout_once'?'超时自动允许一次'
     :x.indexOf('approved')===0?(r.scope==='always'?'已放行(始终)':'已允许一次')
     :/timeout/.test(x)?'超时拒绝':/denied/.test(x)?'已拒绝':'等待批准…';};
   let h='<div class="group"><div class="rectoolbar">'+

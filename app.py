@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""mojave-harness v0.5.12 —— 启动：python3.12 app.py
+"""mojave-harness v0.5.14 —— 启动：python3.12 app.py
 
 纯 Python 3.12 / macOS 10.14 Mojave / 个人本机自用。
 P0 + P1 全部落地：强制审批与可选 Seatbelt、取消、运行状态与断线续传、
@@ -26,7 +26,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile  # n
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from harness import agent, config, db, library, review, security, tools  # noqa: E402
+from harness import agent, config, db, library, prompt, review, security, tools  # noqa: E402
 
 # ---------------------------------------------------------------- 初始化
 
@@ -47,7 +47,7 @@ try:
 except OSError:
     pass
 
-app = FastAPI(title="mojave-harness", version="0.5.12")
+app = FastAPI(title="mojave-harness", version="0.5.14")
 SSE_HEADERS = {
     "Cache-Control": "no-cache, no-transform",
     "X-Accel-Buffering": "no",
@@ -126,6 +126,22 @@ def site_icon(request: Request):
     return FileResponse(str(p), media_type=_ICON_FILES[name],
                         headers={"Cache-Control": "public, max-age=86400"})
 
+# Mermaid 运行时：纯内网本地文件，不打任何 CDN。白名单单文件，避免把整个 static/ 暴露出去。
+# 子路径部署时 BasePathMiddleware 已剥掉前缀，所以这里仍写 /static/。
+_STATIC_ASSETS = {"mermaid.min.js": "application/javascript"}
+
+
+@app.get("/static/{name}", include_in_schema=False)
+def static_asset(name: str):
+    if name not in _STATIC_ASSETS:
+        return Response(status_code=404)
+    p = config.HERE / "static" / name
+    if not p.is_file():
+        return Response(status_code=404)
+    return FileResponse(str(p), media_type=_STATIC_ASSETS[name],
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+
 
 @app.get("/workdirs")
 def workdirs():
@@ -168,7 +184,7 @@ def create_workdir(body: WorkdirBody):
 @app.get("/health")
 def health():
     return {
-        "version": "0.5.12", "root": str(config.ROOT), "shell": config.SHELL_BIN,
+        "version": "0.5.14", "root": str(config.ROOT), "shell": config.SHELL_BIN,
         "db": str(config.DB_PATH), "memory_db": db._MEMORY_MODE,
         "project_mode": bool(config.cfg("PROJECT_MODE")),
         "sandbox": security.seatbelt_ready(),
@@ -256,8 +272,12 @@ def history(sid: str):
     approvals = db.list_approvals(sid)
     ids = {str(a["id"]) for a in approvals}
     reviews = {k: v for k, v in db.reviews_map().items() if k in ids}
-    return {"messages": db.load_messages(sid), "last_event": db.last_event(sid),
+    # 注入消息只给前端加内部标记（db.to_api 的白名单会剥掉，不会发给模型）；
+    # archives 是压缩时归档的早期对话，供页面默认折叠展示。
+    msgs = prompt.mark_inject(db.load_messages(sid))
+    return {"messages": msgs, "last_event": db.last_event(sid),
             "usage": db.usage_totals(sid), "approvals": approvals, "reviews": reviews,
+            "archives": db.archives_for_sid(sid),
             "workdir": sess.get("workdir") or "", "title": sess.get("title") or "新会话",
             "created_at": sess.get("created_at") or 0}
 
@@ -712,7 +732,7 @@ if __name__ == "__main__":
     import uvicorn
     mode = "项目开发模式" if config.cfg("PROJECT_MODE") else "普通模式"
     sb = " + Seatbelt" if security.seatbelt_ready() else ""
-    print(f"mojave-harness v0.5.12\n工作区: {config.ROOT}\nShell:  {config.SHELL_BIN}\n"
+    print(f"mojave-harness v0.5.14\n工作区: {config.ROOT}\nShell:  {config.SHELL_BIN}\n"
           f"数据库: {config.DB_PATH}\n模式:   {mode}{sb}\n"
           f"工具:   {len(tools.TOOLS)} 个\n模型:   {config.cfg('DS_MODEL')}\n"
           f"打开:   http://127.0.0.1:{int(config.cfg('PORT'))}")

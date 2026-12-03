@@ -362,6 +362,29 @@ def last_event(sid: str) -> int:
         return _db.execute("SELECT COALESCE(MAX(seq),0) FROM events WHERE sid=?", (sid,)).fetchone()[0]
 
 
+@db_safe
+def archives_for_sid(sid: str) -> list[dict]:
+    """压缩时归档的早期消息（events.kind='archive'），供 /history 折叠展示。
+
+    这些事件只入库、不推 SSE；模型上下文仍是压缩后的，页面记录却不缺一段。
+    老会话若在本功能之前压缩过，当时没有归档，查不到就是真丢了。
+    """
+    with DB_LOCK:
+        rows = _db.execute("SELECT seq,ts,payload FROM events WHERE sid=? "
+                           "AND kind='archive' ORDER BY seq", (sid,)).fetchall()
+    out: list[dict] = []
+    for r in rows:
+        try:
+            a = json.loads(r["payload"])
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if not isinstance(a, dict):
+            continue
+        a["seq"], a["ts"] = r["seq"], r["ts"]
+        out.append(a)
+    return out
+
+
 # ---------------------------------------------------------------- 审批
 
 @db_safe

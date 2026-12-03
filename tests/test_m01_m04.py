@@ -238,4 +238,4 @@ def test_clip_extreme_budget(monkeypatch):
 
 def test_version_unchanged():
     import harness
-    assert harness.__version__ == "0.5.12"
+    assert harness.__version__ == "0.5.14"

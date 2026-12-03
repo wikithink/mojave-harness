@@ -226,7 +226,7 @@ def test_other_features_unchanged():
     html = _html()
     app = (ROOT / "app.py").read_text(encoding="utf-8")
     assert db.SCHEMA_VERSION == 6
-    assert "v0.5.12" in html and "0.5.11 · ©" not in html
+    assert "v0.5.14" in html and "0.5.11 · ©" not in html
     assert config.DEFAULTS["REASONING_EFFORT"] == "high"
     assert llm._payload([{"role": "user", "content": "hi"}], True, "m")["reasoning_effort"] == "high"
     assert llm.TITLE_PROMPT == "依据下述对话内容取一个中文标题，不要超过25字。只允许回复标题本身，不要回复其它任何内容。"

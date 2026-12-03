@@ -33,5 +33,5 @@ def test_workdir_dialog_new_folder_row_follows_theme():
 
 def test_version_stays_0512():
     import harness
-    assert harness.__version__ == "0.5.12"
-    assert "v0.5.12 · © 2026" in (ROOT / "index.html").read_text(encoding="utf-8")
+    assert harness.__version__ == "0.5.14"
+    assert "v0.5.14 · © 2026" in (ROOT / "index.html").read_text(encoding="utf-8")

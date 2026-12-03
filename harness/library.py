@@ -394,7 +394,8 @@ def system_context() -> str:
         for it in list_items("skills"):
             names.append(f"- {it['name']}：{it['excerpt'] or '（无简介）'}")
         if names:
-            parts.append("【可用技能】用户点「用这个」会把 SKILL.md 全文带入下一轮消息：\n"
+            parts.append("【可用技能】这里只是索引，加载全文前不要推断或遵循技能内容；"
+                         "用户点「用这个」会把 SKILL.md 全文带入下一轮消息：\n"
                          + "\n".join(names[:20]) + "\n")
         out = "\n".join(parts)
         return ("\n" + out) if len(parts) > 1 else ""

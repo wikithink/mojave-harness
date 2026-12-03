@@ -1,8 +1,8 @@
-# mojave-harness v0.5.12
+# mojave-harness v0.5.14
 
 在 **macOS 10.14 Mojave** 上用**纯 Python 3.12** 跑起来的、个人本机自用的 Agent Web 应用：把大模型、TAO 循环、bash 执行、文件读写、会话持久化、流式输出与审批守卫装进一个只监听 `127.0.0.1` 的小服务里。
 
-> 版本过程与逐次实机反馈已迁到 [`docs/release.md`](docs/release.md) 的 `## v0.5.12` 合并章节（v0.5.12 全部同版本补充收在一处）；架构见 [`docs/architecture.md`](docs/architecture.md)；全部参数、安装与使用见 [`docs/user-guide.md`](docs/user-guide.md)；许可见 [`LICENSE`](LICENSE)（MIT）。
+> 版本过程与逐次实机反馈已迁到 [`docs/release.md`](docs/release.md) 的 `## v0.5.14` 最新章节（v0.5.12 的同版本补充收在下方合并章节）；架构见 [`docs/architecture.md`](docs/architecture.md)；全部参数、安装与使用见 [`docs/user-guide.md`](docs/user-guide.md)；许可见 [`LICENSE`](LICENSE)（MIT）。
 
 ---
 
@@ -43,7 +43,9 @@
 | 文件 | 上传白名单、附件常驻清单与真删、下载、diff 视图、Markdown 渲染与 XSS 转义、导出会话 MD |
 | 界面 | 搜索页（重置/折叠/跳转高亮）、规则页（七列/100 条分页/统计/AI复核单选/AI归纳预置）、设置页（保存反馈/推理强度）、记忆页、技能页、白天黑夜、新会话欢迎页（发消息后自动隐藏） |
 | 网络 | 联网搜索多后端自动回退、本地代理（默认关，直连优先 / 失败换代理）、模型请求重试与流式不重发约束 |
-| 运维 | 运行时配置、`/health`、轮转日志、token 用量与费用、pytest 207 用例 + 本地 mock 模型 + 真实服务端到端 |
+| 运维 | 运行时配置、`/health`、轮转日志、token 用量与费用、pytest 246 用例 + 本地 mock 模型 + 真实服务端到端 |
+
+工作区根目录的 `AGENTS.md` 由 `WORKSPACE_AGENTS` 控制（**默认关**，设置页「审批与安全」）；它在工作区内、模型也能写，开启后仍**不能当安全边界**。
 
 **明确不做**（与「个人本机自用」冲突）：多用户鉴权、HTTPS 暴露、插件体系、子 Agent、多模态、远程沙箱；「AI归纳 / 规则启用 / 一键全停」为预置占位，后续再开放。
 
@@ -100,7 +102,7 @@ python app.py                         # http://127.0.0.1:8765
 
 **升级**：在 `mojave-harness` 的上一级目录 `unzip -o` 覆盖后重启即可。包里不含 `harness.db` / `workspace` / `uploads` / `logs` / `backups` / `memory` / `skills`，**数据天然全在，不用动数据库**；schema 变更启动时自动建表补列并先备份。升级后 **⌘⇧R 强刷**。
 
-**测试**：`make PY=python test`（conda 里没有 `python3.12` 这个命令名）→ 沙盒 206 passed / 1 skipped，Mojave 装了 CLT 应为 207 全绿。
+**测试**：`make PY=python test`（conda 里没有 `python3.12` 这个命令名）→ 沙盒 245 passed / 1 skipped，Mojave 装了 CLT 应为 246 全绿。
 
 完整环境变量、设置页配置、界面操作与验收清单见 [`docs/user-guide.md`](docs/user-guide.md)。
 
@@ -117,9 +119,10 @@ python app.py                         # http://127.0.0.1:8765
 | 文件 | 内容 |
 |---|---|
 | [`README.md`](README.md) | 本文件：产品是什么、特点、功能、依赖、快速部署 |
-| [`docs/release.md`](docs/release.md) | 从原型到 v0.5.12 的全部发布与开发记录；**v0.5.12 的七轮同版本补充合并在 `## v0.5.12` 一节** |
+| [`docs/release.md`](docs/release.md) | 从原型到 v0.5.14 的全部发布与开发记录；**v0.5.12 的七轮同版本补充合并在 `## v0.5.12` 一节** |
 | [`docs/architecture.md`](docs/architecture.md) | 应用架构（含 **43 个后端接口清单**）/ 技术架构 / 数据架构、模块依赖、SQLite 表、安全边界 |
 | [`docs/user-guide.md`](docs/user-guide.md) | 全部环境变量与设置项、安装、界面使用、验收清单、已知边界 |
+| [`docs/prompt-notes.md`](docs/prompt-notes.md) | 与 DeepSeek Harness 官方提示词的原文对照与本应用的取舍 |
 | [`简版PRD.md`](简版PRD.md) | 功能点盘点与扩展建议（含逐版本实现对照） |
 | [`LICENSE`](LICENSE) | MIT 许可 |
 

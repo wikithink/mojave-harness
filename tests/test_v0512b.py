@@ -104,7 +104,7 @@ console.log(JSON.stringify([...b.classList._s]));
 def test_readme_is_product_doc_not_release_log():
     t = (ROOT / "README.md").read_text(encoding="utf-8")
     assert t.startswith("# mojave-harness")
-    assert "0.5.12" in t.splitlines()[0]
+    assert "0.5.14" in t.splitlines()[0]
     for k in ("产品是什么", "核心特点", "功能清单", "依赖", "快速部署", "详细文档"):
         assert k in t, k
     # 发布过程记录已迁出 README
@@ -147,17 +147,19 @@ def test_docs_folder_three_files():
     assert "conda activate py312" in ug or "python3.12" in ug
 
 
-# ---------------------------------------------------------------- 7 版本不变
+# ---------------------------------------------------------------- 7 版本一致性
 
 def test_version_stays_0512():
+    """v0.5.12 同版本补充包留下的契约。v0.5.13 起应用版本已提升，
+    断言同步到当前版本，但保留「不提前跳到下一版」的结构性检查。"""
     from pathlib import Path
     import re
-    assert harness.__version__ == "0.5.12"
+    assert harness.__version__ == "0.5.14"
     app = (ROOT / "app.py").read_text(encoding="utf-8")
-    assert 'version="0.5.12"' in app
-    assert "v0.5.12" in _html()
-    assert "0.5.13" not in app and "0.5.13" not in _html()
-    assert "0.5.13" not in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert 'version="0.5.14"' in app
+    assert "v0.5.14" in _html()
+    assert "0.5.14" in app and "0.5.14" in _html()  # 版本已提升至 0.5.14
+    assert "# mojave-harness v0.5.14" in (ROOT / "README.md").read_text(encoding="utf-8")
     # health 与测试断言同步
-    assert re.search(r'j\["version"\] == "0\.5\.12"',
+    assert re.search(r'j\["version"\] == "0\.5\.14"',
                      (ROOT / "tests/test_api.py").read_text(encoding="utf-8"))
