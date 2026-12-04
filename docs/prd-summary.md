@@ -1278,3 +1278,99 @@ README、user-guide、architecture 里的版本号与「版本过程」链接也
 `test_history_display.py`，全套 Mojave 263 / CentOS 324（各 1 skipped）。
 版本号不变，仍 0.5.14。
 
+## 补充：v0.5.15 · Mermaid 多图修复 / LaTeX / VLM（应用版本提升）
+
+| # | 反馈 | 落地 |
+|---|---|---|
+| 0 | Mermaid 7 张图挤在一起 / 图 3、6 空白 | 诊断的四条缺陷全部成立：`mmRenderOne` 串行队列 + `_mmBusy`、双层 rAF、`MM_ASPECT_LIMIT/MM_MIN_SCALE` 宽图横滚、`MM_TIMEOUT` 超时回退、超批次自动续画 |
+| 1 | 会话框支持行内与独占行 LaTeX | 本地 MathJax 3.2.2 + Apache-2.0 许可，`protectMath` 占位防 inlineMd 吃掉公式，`renderMathIn` 定向排版；断网可用 |
+| 2 | OpenAI 兼容多模态入口 | `harness/vlm.py` + `VLM_*` 配置；`VLM_API_KEY` 走环境变量且不回传；上传图片/PDF 自动解析并写回会话；`POST /vlm/parse/{sid}` 手动重解析 |
+| 3 | 改动大，版本号要动 | Mojave 0.5.14 → **0.5.15**，CentOS 0.6.2 → **0.6.3**，运行时文件、页脚、测试断言、文档全部同步 |
+
+不改 `db.py` schema、`prompt.py`、`agent.py`、SSE 事件种类。VLM 失败不影响上传。
+新增 `tests/test_supp_vlm_latex.py`；全套 Mojave 277 / CentOS 338（各 1 skipped）。
+
+## 补充：v0.6.5 · 七项实机反馈（应用版本提升）
+
+| # | 反馈 | 落地 |
+|---|---|---|
+| 1 | workdir 双层目录 | 文案统一为「相对当前会话工作目录」，解析逻辑不动 |
+| 2 | Mermaid 全屏黑底 | 白天白底微透明，黑夜保持 |
+| 3 | 首 token 慢 / 卡顿 | MathJax 懒加载 + 600ms 空闲排版 + 去掉重复全页排版 + VLM 上传异步化 |
+| 4 | 首次上传不显示 | renderSessionFiles epoch 竞态 + uploadNote 去重 |
+| 5 | Agent 不懂看图 | vision 工具 + SYSTEM 附件直达 + 失败占位 + 1920 归一化 + p2 协议 + 缓存 + PDF 分页流水线 |
+| 6 | 地铁断网 | 45s 心跳 + 指数退避 8 次 + online/offline 监听 + lastSeq 补发 |
+| 7 | MathJax 红字 | 启用 boldsymbol 包 + \bm/\pmb/\mathbfit 宏映射，agent.md 补公式约定 |
+| 8 | 版本号 | Mojave 0.6.5 / CentOS 0.6.4；DB schema 6→7（vlm_cache） |
+
+## 补充：v0.6.5 · 同版本修订：五条实机反馈（版本号不变）
+
+| # | 反馈 | 落地 |
+|---|---|---|
+| 1 | `\boldsymbol` 仍红字 | 单文件离线构建移除 autoload，四个粗体命令用 macros 映射到 `\mathbf`；提示词与种子同步，改过的 agent.md 不覆盖 |
+| 2 | 附件列表长期遮挡 | 桌面端静止 10s 收成右缘小图标，点击恢复；移动端不收缩 |
+| 3 | 解析气泡左对齐 / 不折叠 / 位置不对 | 默认折叠右对齐卡，挂在「我」的输入下方；截断明确提示 |
+| 4 | 上传即自动解析 | 上传只落盘；提交指令后 Agent 调 `vision`，用户指令即 VLM 提示词；`vision_result` 实时推卡并落库回放 |
+| 5 | 新会话串入旧轮气泡 | `STREAM_OWNER` + `AbortController` + 重连归属判定，切会话即断旧流 |
+| 附 | 两个真 bug | `vision` 补进守卫只读白名单（不再弹审批卡）；`ToolResult.view` 属性名修正 |
+
+
+## 补充：v0.6.5 · 同版本修订：五项界面微调（版本号不变）
+
+| # | 反馈 | 落地 |
+|---|---|---|
+| 1 | 解析卡宽度不一致 | `.vlmcard` 全宽，与 `.msg` 相同 |
+| 2 | 附件展开后只能等自动收起 | 图标常显双向 toggle + 面板「收起 ✕」；数量进图标内部，白天深灰 |
+| 3 | 普通文字被当公式居中 | MathJax 定界符改双反斜杠；jsdom 对照回归 |
+| 4 | 移动端提示冗余 | `syncInputPlaceholder()` 移动端去快捷键说明 |
+| 5 | 标题截断太短 | 15 → 20 码点，ellipsis 接管，hover 按钮不被挤压 |
+
+## v0.6.5 · 双分支同版：工具扩展与产出下载（版本号统一）
+
+| # | 需求 | 落地 |
+|---|---|---|
+| 1 | office 工具读写 docx/pptx/xlsx | `harness/office.py` + 单工具三动作，缺库明确报错 |
+| 2 | 右上角「工具」按钮 | `showTools()` 抽屉（同规则页样式）+ `GET /tools` |
+| 3 | 生成文件下载快链 | `GET /artifacts/{sid}` 登记 + 扫描，附件面板新增「生成文件」段 |
+| 4 | MySQL 读写工具 | `harness/mysql_tool.py`；读 auto / 写 approve；凭据环境变量 |
+| 5 | 部署启动 sh | 两分支 `deploy/start.sh` |
+| 6 | 版本号统一 | `VERSION` 文件 + `scripts/check_version.py`，两分支均 0.6.5 |
+| 7 | 综合评估后执行 | 新增 `tests/test_supp_v065.py` 各 13 例；接口清单 48 / 51 条同步 |
+
+## v0.6.5 同版本修订：五条反馈（版本号不变）
+
+| # | 反馈 | 落地 |
+| --- | --- | --- |
+| 1 | VLM 解析按钮消失 | 图片/PDF 附件右侧恢复 🔎 手动解析按钮 |
+| 2 | 生成文档不立即出现 | `artifact` SSE + `done` 兜底，实时刷新右侧清单 |
+| 3 | docx 字体与风格 | 苹方简 / 微软雅黑 eastAsia、深蓝主题、页眉页码、主题表格 |
+| 4 | pptx 过于简单 | 16:9 封面 / 目录 / 卡片要点 / 章节 / 图表 / 备注 / 页码 |
+| 5 | 技能模块没用起来 | 新增 `skill` 工具 + 内置 microsoft-office 技能的 L0/L1/L2 渐进披露 |
+
+设计取舍：排版是确定性渲染 → 放 `office` 工具代码；技能文档只负责「何时读、spec 怎么写」，
+不靠模型读长文档来记字体。新增 `tests/test_supp_v065_feedback.py` 各 11 例，
+全套 Mojave 338 / CentOS 399（各 1 skipped）。
+
+## v0.6.5 同版本修订：遗留项收口（版本号不变）
+
+| # | 遗留项 | 落地 |
+|---|---|---|
+| 1 | office 只能新建、不能追加 | `office(action='append')`，与 `write` 共用主题渲染，缺文件明确报错 |
+| 2 | MySQL 只 mock 过 `_connect()` | `tests/mysql_fake.py` 最小协议服务端，真握手 + COM_QUERY + COMMIT 联调 |
+| 3 | 事件清理会删掉附件与产出登记 | `_cleanup_events()` 保留 `file_uploaded` / `file_deleted` / `artifact` |
+| 4 | 产出扫描参数写死 | `ARTIFACT_SCAN_DEPTH` / `ARTIFACT_MAX_FILES` / `ARTIFACT_MAX_MB` 进设置页 |
+| 5 | 前端只做静态断言 | jsdom 真跑 `showTools()` / `renderSessionFiles()` 与子路径 fetch 前缀 |
+
+新增 `tests/test_supp_v065b.py` 各 12 例；全套 Mojave 350 / CentOS 411（各 1 skipped）。
+
+## 36. v0.6.5 同版本修订（二）：Office 能力内聚
+
+| 项 | 结论 |
+|---|---|
+| 起因 | 读写能力本来就在 `office` 工具里，但模型要先读内置的 `microsoft-office` 技能才知道 spec 怎么写；技能文档还承诺了一批实现不认的字段，静默丢弃 |
+| 做法 | 参考 hermes-agent 的 create 脚本（MIT）重写为 `harness/office_ext.py` 受控库函数，与 `office.py` 默认主题叠加；spec 字段写进工具 schema + `docs/office-spec.md` |
+| 撤销 | 内置技能包 / 种子函数 / 包内副本回退 / 「用这个」按钮 / SYSTEM 里两条冲突条款全部删掉；技能回到 5 个用户流程类 |
+| 安全 | 图片与模板路径过 `tools._office_asset()` 复核；坐标、数量、颜色钳制；不执行技能目录里的脚本 |
+| 边界 | 工具数 15、路由数 48/51、`SCHEMA_VERSION` 7、版本号 0.6.5 全不变；旧 spec 兼容；已有部署残留的技能目录不删 |
+| 验证 | 两分支各新增 14 个用例；Mojave 364 passed / CentOS 425 passed |
+

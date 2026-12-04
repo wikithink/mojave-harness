@@ -16,7 +16,7 @@ from pathlib import Path
 
 import httpx
 
-from . import config, db, net, security
+from . import config, db, net, office, mysql_tool, security, skill_tool, vlm
 
 IGNORE_DIRS = {
     ".git", "node_modules", "__pycache__", ".venv", "venv", ".idea",
@@ -46,7 +46,8 @@ TOOLS = [
                        "cd 不跨调用保留；用 workdir 指定子目录。写工作区之外的路径一律需要用户强制批准。",
         "parameters": {"type": "object", "properties": {
             "command": {"type": "string", "description": "要执行的命令"},
-            "workdir": {"type": "string", "description": "相对工作区的子目录，默认 '.'；目录必须已存在"},
+                        "workdir": {"type": "string", "description": "相对当前会话工作目录的子目录"
+                                               "（见运行时上下文里的「会话工作目录」），默认 '.'；目录必须已存在"},
             "timeout": {"type": "integer", "description": "超时秒数，默认 120，最大 300"},
         }, "required": ["command"]},
     }},
@@ -54,7 +55,7 @@ TOOLS = [
         "name": "read_file",
         "description": "读取工作区内文本文件（也支持 .md 文档）。超大文件会截断。",
         "parameters": {"type": "object", "properties": {
-            "path": {"type": "string", "description": "相对工作区的路径"},
+                        "path": {"type": "string", "description": "相对当前会话工作目录的路径"},
         }, "required": ["path"]},
     }},
     {"type": "function", "function": {
@@ -131,6 +132,77 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {
             "ref": {"type": "string", "description": "commit hash 或 git log 里的编号"},
         }, "required": ["ref"]},
+    }},
+    {"type": "function", "function": {
+        "name": "office",
+        "description": "读写 Office 文件：.docx / .pptx / .xlsx。read=抽取文字与表格，"
+                       "inspect=看结构摘要，write=按 spec(JSON) 生成新文件，"
+                       "append=往已有文件追加内容（文件不存在会报错，不会静默新建）。"
+                       "生成的文件会出现在页面右侧「生成文件」清单里，可直接下载。"
+                       "处理用户上传的 docx/pptx/xlsx 时第一步就调用本工具，不要用 bash 现写 Python 脚本。",
+        "parameters": {"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["read", "inspect", "write", "append"],
+                       "description": "read / inspect 只读无需审批；write / append 写工作区内文件"},
+            "path": {"type": "string", "description": "相对当前会话工作目录的路径，扩展名决定格式，如 report.docx"},
+            "limit": {"type": "integer", "description": "read 时最多返回多少段/行，默认 400"},
+            "spec": {"type": "string",
+                     "description":
+                       "write/append 的 JSON 字符串（不是对象）。通用可写 font 与 theme{primary,accent,zebra}（6 位 hex）。"
+                       "docx: {title,subtitle,author,header,footer,cover,"
+                       "page{width_mm,height_mm,margins_mm{top,bottom,left,right}},"
+                       "styles[{name,base,font,size_pt,bold,color}],blocks:[…]}；"
+                       "block.type 支持 heading/paragraph/bullet/numbered/table/quote/code/callout/section/"
+                       "divider/pagebreak/toc/image，paragraph 可用 runs[{text,bold,italic,color,size,font}] "
+                       "与 align/indent/style，image 用 {path,width_mm}。"
+                       "pptx: {title,subtitle,footer,closing,agenda,slide_size:'16:9'|'4:3',slides:[…]}；"
+                       "每页可写 title/subtitle/bullets(字符串或{text,size,bold,color,level})/notes/layout/background/"
+                       "tables[{rows,left,top,width,height}]/shapes[{type,fill,text,left,top,width,height}]/"
+                       "images[{path,left,top,width}]/charts[{type,title,categories,series,left,top,width,height}]/"
+                       "slide_number/footer；坐标单位是英寸，图片 path 为工作区内相对路径。"
+                       "xlsx: {sheets:[{name,rows,freeze,column_widths,merges,autofilter,"
+                       "cells[{ref,value,bold,color,fill,align,wrap,border}],charts[{type,title,range,anchor}],"
+                       "conditional_formats[{range,operator,value,fill}]}]}。"
+                       "不写的字段一律走默认主题；完整示例见 docs/office-spec.md。"},
+        }, "required": ["action", "path"]},
+    }},
+    {"type": "function", "function": {
+        "name": "mysql",
+        "description": "读写配置好的 MySQL 数据库。query / tables / describe 只读、无需审批；"
+                       "execute 执行 INSERT/UPDATE/DELETE/DDL，会弹审批卡由人工批准。"
+                       "连接地址、端口、默认库在设置页；用户名与密码只从启动环境变量读。",
+        "parameters": {"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["query", "execute", "tables", "describe"]},
+            "sql": {"type": "string", "description": "单条 SQL；query 只接受 SELECT/SHOW/DESCRIBE/EXPLAIN/WITH"},
+            "table": {"type": "string", "description": "describe 时的表名"},
+            "limit": {"type": "integer", "description": "query 最多返回行数，默认 MYSQL_MAX_ROWS"},
+        }, "required": ["action"]},
+    }},
+    {"type": "function", "function": {
+        "name": "skill",
+        "description": "技能三级渐进披露（只读）。list=Level 0 索引；view=Level 1 读某个技能的 SKILL.md 全文；"
+                       "view 加 path=Level 2 读 references/*.md 参考文档。"
+                       "只在任务确实需要某个用户自定义技能的流程约定时才加载；"
+                       "Office 文件读写请直接用 office 工具，不需要先读技能，技能本身不执行任何脚本。",
+        "parameters": {"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["list", "view"]},
+            "name": {"type": "string", "description": "技能文件夹名，如 周报生成"},
+            "path": {"type": "string", "description": "Level 2 的相对路径，如 references/word.md"},
+        }, "required": []},
+    }},
+    {"type": "function", "function": {
+        "name": "vision",
+        "description": "识别图片 / PDF 并返回文字与结构。图片自动压缩到最长边 1920；PDF 自动逐页判文本层、"
+                       "文本页直出、扫描页渲染后识别。支持 png/jpg/webp/gif/bmp/tif/pdf。结果会缓存，"
+                       "同一文件第二次调用毫秒级返回。"
+                       "用户上传了附件并让你描述/解析/看看/提取时，第一步就调用本工具，"
+                       "不要先用 bash 去 ls / file / sips / find / sqlite / identify 探查，也不要自己拼 base64 请求接口。",
+        "parameters": {"type": "object", "properties": {
+            "path": {"type": "string", "description": "相对当前会话工作目录的附件路径，如 uploads/1796307760-4+1视图.png"},
+            "mode": {"type": "string", "enum": ["describe", "transcribe", "auto"],
+                     "description": "describe=说清图里是什么（默认）；transcribe=逐字转写；auto=按扩展名猜"},
+            "pages": {"type": "string", "description": "仅 PDF：页码范围，如 '1-20'，默认 1..VLM_PDF_MAX_PAGES"},
+            "force": {"type": "boolean", "description": "忽略缓存重新识别，默认 false"},
+        }, "required": ["path"]},
     }},
 ]
 
@@ -211,6 +283,7 @@ def _build_env() -> dict[str, str]:
         "DEEPSEEK_API_KEY", "DS_MODEL", "DS_BASE_URL", "HARNESS_DB", "AGENT_ROOT",
         "AGENT_PATH", "PROJECT_MODE", "PREAUTH_CMDS", "PREAUTH_GIT_SUBCMDS",
         "SEARCH_API_KEY", "EXTRA_PROTECTED_PATHS", "SANDBOX_MODE",
+        "VLM_API_KEY", "MYSQL_USER", "MYSQL_PASSWORD", "HARNESS_PASSWORD",
     }
     env = {k: v for k, v in os.environ.items() if k not in deny}
     injected = os.getenv("AGENT_PATH")
@@ -316,6 +389,7 @@ def run_write(args: dict, ctx=None) -> ToolResult:
     rel = str(args.get("path"))
     if ctx and ctx.get("run_id"):
         db.save_diff(ctx.get("sid", ""), ctx["run_id"], rel, d)
+    _register_artifact(ctx, rel, p)
     return ToolResult(f"已写入 {rel}（{len(content)} 字符）", "diff", diff=d,
                       meta={"path": rel})
 
@@ -703,12 +777,143 @@ def run_git_rollback(args: dict, ctx=None) -> ToolResult:
                       "diff", diff=stat or "(无差异)")
 
 
+
+def _is_transient_artifact(name: str) -> bool:
+    low = str(name or "").lower()
+    return (not low or low.startswith(("_tmp_", "~$", ".~lock.", "."))
+            or low.endswith((".tmp", ".part", ".crdownload", ".swp", ".partial")))
+
+
+def _register_artifact(ctx: dict | None, rel: str, p: Path) -> None:
+    """把新生成的文件登记进 events，供 /artifacts 列出下载快链。
+
+    不推 SSE、不改表结构：events 本来就是按 sid 存的，合并脚本也天然带上。
+    bash 生成的文件没有事件，/artifacts 会再扫描一次工作目录兜底。
+    这里顺手挡掉不存在 / 0B / 临时半成品，避免以后再出现幽灵附件。
+    """
+    sid = str((ctx or {}).get("sid") or "")
+    rel = str(rel or "").strip().replace("\\", "/")
+    if not sid or not rel or ".." in Path(rel).parts or _is_transient_artifact(p.name):
+        return
+    try:
+        if not p.is_file():
+            return
+        st = p.stat()
+        if st.st_size <= 0:
+            return
+        db.append_event(sid, "artifact",
+                        {"path": rel, "size": st.st_size,
+                         "kind": "generated", "ts": time.time()})
+    except Exception:                                       # noqa: BLE001
+        pass
+
+
+def _office_asset(rel: str) -> Path:
+    """spec 内引用的图片只允许落在会话工作目录内，即使开了 ALLOW_OUTSIDE 也不放行。"""
+    p = safe(rel)
+    if not p.is_relative_to(config.session_base()):
+        raise PermissionError(f"Office 引用文件必须在会话工作目录内：{rel}")
+    return p
+
+
+def run_office(args: dict, ctx=None) -> ToolResult:
+    """Office 读写。路径一律经 safe()，与 write_file 同一套工作区边界。"""
+    action = str(args.get("action") or "read").strip().lower()
+    path = str(args.get("path") or "").strip().replace("\\", "/")
+    if not path or ".." in path:
+        return ToolResult("[错误] path 非法", "error")
+    try:
+        p = safe(path)
+        fmt = office.fmt_of(p)
+    except Exception as e:                                  # noqa: BLE001
+        return ToolResult(f"[错误] {e}", "error")
+    try:
+        if action in ("read", "inspect"):
+            if not p.is_file():
+                return ToolResult(f"[错误] 文件不存在：{path}", "error")
+            text = office.read(p, fmt, args.get("limit")) if action == "read" \
+                   else office.inspect(p, fmt)
+            return ToolResult(text, "text", meta={"path": path, "format": fmt})
+        if action in ("write", "append"):
+            text = office.write(p, fmt, args.get("spec"), resolve=_office_asset) if action == "write" \
+                   else office.append(p, fmt, args.get("spec"), resolve=_office_asset)
+            _register_artifact(ctx, path, p)
+            return ToolResult(text + "\n[产出] 页面右侧「生成文件」清单可下载：" + path,
+                              "text", meta={"path": path, "format": fmt, "artifact": True})
+        return ToolResult(f"[错误] 未知 action：{action}", "error")
+    except Exception as e:                                  # noqa: BLE001
+        return ToolResult(f"[错误] {type(e).__name__}: {e}", "error")
+
+
+def run_skill(args: dict, ctx=None) -> ToolResult:
+    """只读的技能文档加载器：不执行技能包里的任何脚本。"""
+    try:
+        text = skill_tool.run(str(args.get("action") or "list"),
+                              str(args.get("name") or ""),
+                              str(args.get("path") or ""))
+        return ToolResult(text, "text")
+    except Exception as e:                                  # noqa: BLE001
+        return ToolResult(f"[错误] {type(e).__name__}: {e}", "error")
+
+
+def run_mysql(args: dict, ctx=None) -> ToolResult:
+    """MySQL 读写。只读分级在 mysql_tool.classify() 里二次把关，不依赖守卫。"""
+    try:
+        text = mysql_tool.run(str(args.get("action") or ""),
+                              str(args.get("sql") or ""),
+                              str(args.get("table") or ""),
+                              args.get("limit"))
+        return ToolResult(text, "text")
+    except Exception as e:                                  # noqa: BLE001
+        return ToolResult(f"[错误] {type(e).__name__}: {e}", "error")
+
+
+def run_vision(args: dict, ctx=None) -> ToolResult:
+    """附件直达：识别图片 / PDF。路径校验复用 safe()，工作区外直接 PermissionError。"""
+    path = str(args.get("path") or "").strip().replace("\\", "/")
+    if not path or ".." in path:
+        return ToolResult("[错误] path 非法", "error")
+    try:
+        p = safe(path)
+    except Exception as e:                          # noqa: BLE001
+        return ToolResult(f"[错误] {e}", "error")
+    if not p.is_file():
+        return ToolResult(f"[错误] 附件不存在：{path}（路径不明时可用 glob_files('uploads/*') 找一次）", "error")
+    t0 = time.monotonic()
+    started_at = time.time()
+    # 用户本轮指令即 VLM 提示词：上传时什么都不做，等用户说出想干什么再按这个意图识别。
+    q = str((ctx or {}).get("user_text") or "").strip()
+    q = q[:1500]
+    vp = (q + "\n\n[输出要求] 只转写材料里确实存在的内容，禁止依据常识补全；"
+          "按顺序给出「转写 / 结构 / 存疑」三部分，直接给内容，不要写任何标题、编号"
+          "或方括号标签；看不清写 □，不总结不评价。") if q else None
+    try:
+        text, meta = vlm.vision(p, mode=str(args.get("mode") or "auto"),
+                                pages=args.get("pages"), force=bool(args.get("force")),
+                                prompt=vp)
+    except Exception as e:                          # noqa: BLE001
+        return ToolResult(f"[错误] {e}", "error")
+    text = vlm.clean_labels(text)
+    ms = int((time.monotonic() - t0) * 1000)
+    finished_at = time.time()
+    hint = ("（以下是机器识别原文，请基于它回答用户，不要逐字复述：先 1–2 句结论，再按要点/表格组织；"
+            "「存疑」项如实标注不确定；超过页数上限时说明已截断；引用数字前与原文核对。）\n\n")
+    badge = ""
+    if meta.get("cached"):
+        badge = "[缓存命中] "
+    elif meta.get("kind") == "pdf":
+        badge = f"[PDF {meta.get('pages')}/{meta.get('total')} 页] "
+    return ToolResult(hint + badge + text, "text",
+                      meta={**meta, "ms": ms,
+                            "started_at": started_at, "finished_at": finished_at})
+
 RUNNERS = {
     "bash": run_bash, "read_file": run_read, "write_file": run_write,
     "edit_file": run_edit, "glob_files": run_glob, "grep_files": run_grep,
     "web_search": run_web_search, "job": run_job,
     "git_snapshot": run_git_snapshot, "git_log": run_git_log,
-    "git_rollback": run_git_rollback,
+    "git_rollback": run_git_rollback, "vision": run_vision,
+    "office": run_office, "mysql": run_mysql, "skill": run_skill,
 }
 
 

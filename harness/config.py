@@ -100,6 +100,15 @@ DEFAULTS: dict = {
     "DS_MODEL": "deepseek-flash",
     "DS_BASE_URL": "https://api.deepseek.com",
     "DEEPSEEK_API_KEY": "",                    # 敏感，不落库、不回传前端
+    # MySQL 工具：凭据只从启动环境变量 MYSQL_USER / MYSQL_PASSWORD 读；
+    # 地址、端口、默认库可在设置页改。写库走审批卡，读库免审批。
+    "MYSQL_HOST": "127.0.0.1",
+    "MYSQL_PORT": 3306,
+    "MYSQL_DB": "",
+    "MYSQL_USER": "",                          # 敏感（环境变量）
+    "MYSQL_PASSWORD": "",                      # 敏感（环境变量）
+    "MYSQL_TIMEOUT": 10,
+    "MYSQL_MAX_ROWS": 200,
     "THINKING": False,
     # 推理强度：主对话请求里的 reasoning_effort 参数值，默认 high。
     # 与 THINKING（是否输出思考过程）是两件事：前者控制模型推理深度，后者控制前端展示。
@@ -117,6 +126,38 @@ DEFAULTS: dict = {
     "MAX_STEPS": 30,
     "COMPACT_MODE": "summary",                # summary | truncate | off
     "SUMMARIZE_MODEL": "",                    # 空 = 同 DS_MODEL
+    # 多模态 VLM（上传图片 / PDF 时用它把内容转成文字，再交给主模型看）。
+    # VLM_API_KEY 只从启动环境变量读入，不落库、不回传前端；其余项可在设置页改。
+    # 示例：VLM_BASE_URL=http://113.59.64.88:8087/v1  VLM_MODEL=qwen3-vl-8b
+    # 本地文件无法给远端当 URL，一律用 data:…;base64 内嵌下发（OpenAI 兼容格式）。
+    "VLM_BASE_URL": "",
+    "VLM_MODEL": "",
+    "VLM_API_KEY": "",                        # 敏感；启动时用环境变量 VLM_API_KEY 传入
+    "VLM_AUTO": False,                        # 已停用：上传不再自动解析，保留键兼容旧库
+    "VLM_TIMEOUT": 150.0,                    # 秒；实测单张 28s + 网关排队，60s 会把自己掐死
+    "VLM_MAX_MB": 12,                        # 单文件大小上限 MB（base64 会膨胀约 1/3）
+    "VLM_PROMPT": "请帮我识别并描述这张图片中的内容；若是文档 / PDF，请提取并整理其中的文字、表格与关键数据。",
+    # —— VLM 场景化提质（v0.5.16 / v0.6.4）。默认值保守，关掉即回到上一版行为。
+    "VLM_TEMPERATURE": 0.1,
+    "VLM_MAX_TOKENS": 1600,
+    "VLM_MAX_SIDE": 1920,             # 最长边；0 = 关闭缩放
+    "VLM_JPEG_QUALITY": 88,
+    "VLM_TILE_RATIO": 2.5,            # 高/宽超过此值纵向切片；0 = 不切
+    "VLM_DEEP": False,                 # 二次校验（延迟约翻倍）
+    "VLM_RETRY_MAX": 2,               # 429/5xx/超时重试次数；0 = 关闭
+    "VLM_RETRY_BASE_DELAY": 0.8,
+    "VLM_CACHE": True,
+    "VLM_CACHE_DAYS": 30,
+    "VLM_CONCURRENCY": 2,             # 全局唯一闸门，PDF 页级共用
+    "VLM_PROMPT_VERSION": "p2",
+    "VLM_PDF_MAX_PAGES": 20,          # 硬上限，超出截断并标记
+    "VLM_PDF_DPI": 150,
+    "VLM_PDF_TEXT_FIRST": True,
+    "VLM_PDF_TEXT_MIN_CHARS": 100,
+    "VLM_PDF_TEXT_RATIO": 0.8,
+    "VLM_PDF_CONCURRENCY": 2,
+    "VLM_PDF_TIMEOUT": 90.0,
+    "VLM_PENDING_WAIT": 20.0,         # 「上传后立刻发送」时最多等解析多少秒
     "SUMMARIZE_MAX_INPUT": 24000,
     "COMPACT_USE_REAL_TOKENS": False,
     # 归档（压缩时只入库、供页面回看，不进模型上下文）
@@ -167,6 +208,10 @@ DEFAULTS: dict = {
     "EVENT_RETENTION_DAYS": 0,                # 0 = 不清理
     "BACKUP_KEEP": 7,
     "LONG_OUTPUT_CHARS": 2400,                # 前端长输出折叠阈值
+    # 产出文件清单（GET /artifacts）：登记事件 + 工作区扫描兜底
+    "ARTIFACT_SCAN_DEPTH": 3,                  # 扫描目录深度；0 = 只列登记过的
+    "ARTIFACT_MAX_FILES": 60,                  # 最多列多少项
+    "ARTIFACT_MAX_MB": 200,                    # 单文件大小上限（MB）
     "PORT": 8765,                             # 启动限定
 }
 
@@ -175,7 +220,8 @@ STARTUP_ONLY = frozenset({
     "PROJECT_MODE", "PREAUTH_CMDS", "PREAUTH_GIT_SUBCMDS", "EXTRA_PROTECTED_PATHS",
     "SANDBOX_MODE", "PORT",
 })
-SECRET_KEYS = frozenset({"DEEPSEEK_API_KEY", "SEARCH_API_KEY"})
+SECRET_KEYS = frozenset({"DEEPSEEK_API_KEY", "SEARCH_API_KEY", "VLM_API_KEY",
+                          "MYSQL_USER", "MYSQL_PASSWORD"})
 PERSIST_DENY = STARTUP_ONLY | SECRET_KEYS
 
 ENUM_CHECKS = {
@@ -192,6 +238,7 @@ DEFAULT_UPGRADES: dict[str, tuple[str, str]] = {
     "SEARCH_BACKEND": ("ddg", "auto"),
     "SEARCH_TIMEOUT": ("15.0", "8.0"),
     "AUTO_TITLE_TIMEOUT": ("10", "20"),
+    "VLM_TIMEOUT": ("60.0", "150.0"),
 }
 
 # 模型旧名有两种（含 vision 实验版），按值匹配迁移
@@ -204,15 +251,26 @@ INT_KEYS = {
     "SUMMARIZE_MAX_INPUT", "EVENT_RETENTION_DAYS", "BACKUP_KEEP", "LONG_OUTPUT_CHARS",
     "SEARCH_TIMEOUT", "AUTO_TITLE_TIMEOUT", "LLM_RETRY_MAX",
     "ARCHIVE_MAX_CHARS", "ARCHIVE_HARD_MAX_CHARS", "ARCHIVE_REASONING_CHARS",
+    "VLM_MAX_MB",
+    "VLM_MAX_TOKENS", "VLM_MAX_SIDE", "VLM_JPEG_QUALITY", "VLM_RETRY_MAX",
+    "VLM_CACHE_DAYS", "VLM_CONCURRENCY", "VLM_PDF_MAX_PAGES", "VLM_PDF_DPI",
+    "VLM_PDF_TEXT_MIN_CHARS", "VLM_PDF_CONCURRENCY", "VLM_PENDING_WAIT",
+    "MYSQL_PORT", "MYSQL_TIMEOUT", "MYSQL_MAX_ROWS",
+    "ARTIFACT_SCAN_DEPTH", "ARTIFACT_MAX_FILES", "ARTIFACT_MAX_MB",
 }
 FLOAT_KEYS = {"PRICE_IN_PER_M", "PRICE_OUT_PER_M", "SEARCH_TIMEOUT", "REVIEW_TIMEOUT",
-              "LLM_RETRY_BASE_DELAY", "CLIP_TAIL_RATIO"}
+              "LLM_RETRY_BASE_DELAY", "CLIP_TAIL_RATIO", "VLM_TIMEOUT",
+              "VLM_TEMPERATURE", "VLM_TILE_RATIO", "VLM_RETRY_BASE_DELAY",
+              "VLM_PDF_TIMEOUT", "VLM_PDF_TEXT_RATIO"}
 # 这几个键 0 有明确语义（事件不清理 / 不保留备份 / 关闭重试），不能按「必须为正整数」拒掉
 NON_NEGATIVE_INT_KEYS = frozenset({"EVENT_RETENTION_DAYS", "BACKUP_KEEP", "LLM_RETRY_MAX",
-                                   "ARCHIVE_REASONING_CHARS"})
+                                    "ARCHIVE_REASONING_CHARS", "VLM_MAX_SIDE",
+                                    "VLM_MAX_TOKENS", "VLM_RETRY_MAX",
+                                    "ARTIFACT_SCAN_DEPTH"})
 BOOL_KEYS = {"THINKING", "COMPACT_USE_REAL_TOKENS", "WEB_SEARCH",
              "SEARCH_FALLBACK_LOCAL", "GIT_AUTO_SNAPSHOT", "ALLOW_OUTSIDE_READ",
-             "AUTO_TITLE", "PROXY_ENABLED", "WORKSPACE_AGENTS"}
+             "AUTO_TITLE", "PROXY_ENABLED", "WORKSPACE_AGENTS", "VLM_AUTO",
+             "VLM_DEEP", "VLM_CACHE", "VLM_PDF_TEXT_FIRST"}
 
 RUNTIME: dict = {}
 
@@ -279,7 +337,7 @@ def validate_cfg(key: str, value) -> tuple[bool, str]:
             if key in NON_NEGATIVE_INT_KEYS:
                 return False, f"{key} 不能为负数"
             return False, f"{key} 必须为正整数"
-    if key in ("DS_BASE_URL", "SEARCH_BASE_URL") and value and not str(value).startswith(("http://", "https://")):
+    if key in ("DS_BASE_URL", "SEARCH_BASE_URL", "VLM_BASE_URL") and value and not str(value).startswith(("http://", "https://")):
         return False, f"{key} 必须是 http(s) URL"
     if key == "WEB_PROXY":
         s = str(value or "").strip()
@@ -300,6 +358,11 @@ def public_config() -> dict:
                     "editable": key not in STARTUP_ONLY and key != "PORT"}
     out["has_api_key"] = bool(cfg("DEEPSEEK_API_KEY"))
     out["has_search_key"] = bool(cfg("SEARCH_API_KEY"))
+    out["has_vlm_key"] = bool(cfg("VLM_API_KEY"))
+    out["vlm_ready"] = bool(cfg("VLM_API_KEY") and cfg("VLM_BASE_URL") and cfg("VLM_MODEL"))
+    out["has_mysql_user"] = bool(cfg("MYSQL_USER"))
+    out["has_mysql_password"] = bool(cfg("MYSQL_PASSWORD"))
+    out["mysql_ready"] = bool(cfg("MYSQL_USER") and cfg("MYSQL_PASSWORD"))
     out["workdir_root"] = str(ROOT)
     out["shell"] = SHELL_BIN
     out["db_path"] = str(DB_PATH)

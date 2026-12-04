@@ -92,5 +92,5 @@ def test_index_route_serves_welcome_markup():
 
 def test_version_unchanged():
     import harness
-    assert harness.__version__ == "0.5.14"
-    assert "v0.5.14 · © 2026" in _html()
+    assert harness.__version__ == "0.6.5"
+    assert "v0.6.5 · © 2026" in _html()

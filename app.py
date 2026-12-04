@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""mojave-harness v0.5.14 —— 启动：python3.12 app.py
+"""mojave-harness v0.6.5 —— 启动：python3.12 app.py
 
 纯 Python 3.12 / macOS 10.14 Mojave / 个人本机自用。
 P0 + P1 全部落地：强制审批与可选 Seatbelt、取消、运行状态与断线续传、
@@ -22,11 +22,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile  # noqa: E402
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from harness import agent, config, db, library, prompt, review, security, tools  # noqa: E402
+from harness import agent, config, db, library, prompt, review, security, tools, vlm, office, mysql_tool  # noqa: E402
+from starlette.concurrency import run_in_threadpool
 
 # ---------------------------------------------------------------- 初始化
 
@@ -47,7 +48,22 @@ try:
 except OSError:
     pass
 
-app = FastAPI(title="mojave-harness", version="0.5.14")
+# 子路径部署（CentOS）会把内部绝对路径补上 /harness 前缀；Mojave 没有 paths 模块，原样返回。
+try:
+    from harness import paths as _paths  # noqa: E402
+except ImportError:
+    _paths = None
+
+
+def _public_url(p: str) -> str:
+    return _paths.url(p) if _paths else p
+
+
+def _file_url(rel: str, sid: str) -> str:
+    from urllib.parse import quote
+    return _public_url("/files/" + quote(rel, safe="/") + "?sid=" + quote(sid, safe=""))
+
+app = FastAPI(title="mojave-harness", version="0.6.5")
 SSE_HEADERS = {
     "Cache-Control": "no-cache, no-transform",
     "X-Accel-Buffering": "no",
@@ -96,6 +112,7 @@ class LibraryBody(BaseModel):
 class SecretBody(BaseModel):
     api_key: str | None = None
     search_api_key: str | None = None
+    vlm_api_key: str | None = None
 
 
 # ---------------------------------------------------------------- 静态页 / 会话
@@ -128,7 +145,8 @@ def site_icon(request: Request):
 
 # Mermaid 运行时：纯内网本地文件，不打任何 CDN。白名单单文件，避免把整个 static/ 暴露出去。
 # 子路径部署时 BasePathMiddleware 已剥掉前缀，所以这里仍写 /static/。
-_STATIC_ASSETS = {"mermaid.min.js": "application/javascript"}
+_STATIC_ASSETS = {"mermaid.min.js": "application/javascript",
+                   "mathjax-3.2.2-tex-svg.js": "application/javascript"}
 
 
 @app.get("/static/{name}", include_in_schema=False)
@@ -184,7 +202,7 @@ def create_workdir(body: WorkdirBody):
 @app.get("/health")
 def health():
     return {
-        "version": "0.5.14", "root": str(config.ROOT), "shell": config.SHELL_BIN,
+        "version": "0.6.5", "root": str(config.ROOT), "shell": config.SHELL_BIN,
         "db": str(config.DB_PATH), "memory_db": db._MEMORY_MODE,
         "project_mode": bool(config.cfg("PROJECT_MODE")),
         "sandbox": security.seatbelt_ready(),
@@ -277,7 +295,8 @@ def history(sid: str):
     msgs = prompt.mark_inject(db.load_messages(sid))
     return {"messages": msgs, "last_event": db.last_event(sid),
             "usage": db.usage_totals(sid), "approvals": approvals, "reviews": reviews,
-            "archives": db.archives_for_sid(sid),
+             "archives": db.archives_for_sid(sid),
+            "vision_results": db.vision_results_for_sid(sid),
             "workdir": sess.get("workdir") or "", "title": sess.get("title") or "新会话",
             "created_at": sess.get("created_at") or 0}
 
@@ -497,8 +516,12 @@ def set_secret(body: SecretBody):
         config.set_cfg("DEEPSEEK_API_KEY", body.api_key.strip())
     if body.search_api_key is not None:
         config.set_cfg("SEARCH_API_KEY", body.search_api_key.strip())
+    if body.vlm_api_key is not None:
+        config.set_cfg("VLM_API_KEY", body.vlm_api_key.strip())
     return {"ok": True, "has_api_key": bool(config.cfg("DEEPSEEK_API_KEY")),
-            "has_search_key": bool(config.cfg("SEARCH_API_KEY"))}
+            "has_search_key": bool(config.cfg("SEARCH_API_KEY")),
+            "has_vlm_key": bool(config.cfg("VLM_API_KEY")),
+            "vlm_ready": bool(vlm.enabled())}
 
 
 # ---------------------------------------------------------------- 文件 / 导出
@@ -521,11 +544,49 @@ UPLOAD_ALLOWED_EXTS = frozenset({
 @app.get("/upload-policy")
 def upload_policy():
     return {"exts": sorted(UPLOAD_ALLOWED_EXTS),
-            "accept": ",".join("." + e for e in sorted(UPLOAD_ALLOWED_EXTS))}
+            "accept": ",".join("." + e for e in sorted(UPLOAD_ALLOWED_EXTS)),
+            "vlm_ready": bool(vlm.enabled()), "vlm_auto": False}
+
+
+class VlmParseBody(BaseModel):
+    path: str
+    mode: str = "auto"
+    pages: str | None = None
+    force: bool = False
+
+
+def _is_transient_filename(name: str) -> bool:
+    """临时文件不进附件 / 产出清单：Office 半成品、下载残片、编辑器锁文件等。"""
+    low = str(name or "").lower()
+    return (not low or low.startswith(("_tmp_", "~$", ".~lock.", "."))
+            or low.endswith((".tmp", ".part", ".crdownload", ".swp", ".partial")))
+
+
+def _artifact_file_info(base: Path, rel: str):
+    """登记事件也要过物理文件校验：不存在、0B、越界、临时名一律不显示。"""
+    rel = str(rel or "").strip().replace("\\", "/")
+    if not rel or rel.startswith("/") or rel.startswith("uploads/"):
+        return None
+    parts = Path(rel).parts
+    if ".." in parts or "" in parts or _is_transient_filename(Path(rel).name):
+        return None
+    try:
+        p = (base / rel).resolve()
+        if not p.is_relative_to(base) or not p.is_file():
+            return None
+        st = p.stat()
+        if st.st_size <= 0:
+            return None
+        return p, st
+    except OSError:
+        return None
 
 
 def _upload_entries(sid: str) -> list[dict]:
-    """从事件流重建「本会话当前仍存在的附件」，删除事件会抵消上传事件。"""
+    """从事件流重建「当前仍存在」的上传附件；删除事件抵消上传事件。
+
+    额外做一次物理校验：手工删掉的旧文件不再留在列表里，临时 / 0B 文件也不显示。
+    """
     added: dict[str, int] = {}
     removed: set[str] = set()
     for e in db.events_since(sid, 0):
@@ -539,12 +600,145 @@ def _upload_entries(sid: str) -> list[dict]:
         elif e["kind"] == "file_deleted":
             removed.add(path)
             added.pop(path, None)
-    return [{"path": p, "size": s} for p, s in added.items() if p not in removed]
+    sess = db.get_session(sid) or {}
+    tok = config.SESSION_BASE.set(str(sess.get("workdir") or ""))
+    try:
+        base = config.session_base().resolve()
+        rows = []
+        for raw in added:
+            if raw in removed:
+                continue
+            rel = str(raw or "").strip().replace("\\", "/")
+            if (not rel.startswith("uploads/") or rel.count("/") != 1
+                    or ".." in rel or not rel.split("/", 1)[1]
+                    or _is_transient_filename(Path(rel).name)):
+                continue
+            try:
+                p = (base / rel).resolve()
+                if not p.is_relative_to(base) or not p.is_file():
+                    continue
+                st = p.stat()
+                if st.st_size <= 0:
+                    continue
+                rows.append({"path": rel, "size": st.st_size})
+            except OSError:
+                continue
+        return rows
+    finally:
+        config.SESSION_BASE.reset(tok)
+
+# ---------------------------------------------------------------- 工具清单 / 产出文件
+
+@app.get("/tools")
+def tool_list():
+    """「工具」页数据源：每个工具的说明、参数、守卫分级与依赖状态。"""
+    out = []
+    for t in tools.TOOLS:
+        f = t["function"]
+        p = f.get("parameters") or {}
+        props = p.get("properties") or {}
+        req = set(p.get("required") or [])
+        out.append({
+            "name": f["name"], "description": f.get("description", ""),
+            "params": [{"name": k, "type": (v.get("type") or ""),
+                        "required": k in req, "desc": v.get("description", "")}
+                       for k, v in props.items()],
+            "guard": security.tool_policy(f["name"]),
+        })
+    od, ms = office.deps(), mysql_tool.status()
+    for x in out:
+        if x["name"] == "office":
+            x["available"] = all(od.values())
+            x["deps"] = ", ".join(k for k, v in od.items() if not v) or "python-docx / python-pptx / openpyxl 齐全"
+        elif x["name"] == "mysql":
+            x["available"] = ms["available"]
+            x["deps"] = ("pymysql 已装" if ms["available"] else "缺 pymysql") + \
+                        (" · 凭据已配置" if ms["configured"] else " · 未配置 MYSQL_USER / MYSQL_PASSWORD")
+        else:
+            x["available"] = True
+            x["deps"] = "内置"
+    return {"tools": out, "office": od, "mysql": ms}
+
+
+@app.get("/artifacts/{sid}")
+def list_artifacts(sid: str, limit: int = 60):
+    """本会话可下载的产出文件：工具登记过的 + 扫描工作目录兜底（bash 生成的文件）。
+
+    只列会话工作目录内、当前真实存在且非 0B 的文件；登记事件只是候选，
+    旧事件里残留的临时文件 / 已被删掉的文件不会显示。下载链接由服务端生成，
+    CentOS 子路径部署会自动带 /harness 前缀。
+    """
+    sess = db.get_session(sid) or {}
+    tok = config.SESSION_BASE.set(str(sess.get("workdir") or ""))
+    try:
+        base = config.session_base().resolve()
+        registered: dict[str, dict] = {}
+        for e in db.events_since(sid, 0):
+            pl = e.get("payload") or {}
+            rel = pl.get("path")
+            if e["kind"] == "artifact" and rel:
+                registered[str(rel).strip().replace("\\", "/")] = pl
+        skip = set(tools.IGNORE_DIRS) | {"uploads", ".harness_snapshots"}
+        scan_depth = max(0, min(int(config.cfg("ARTIFACT_SCAN_DEPTH") or 0), 6))
+        max_mb = max(1, min(int(config.cfg("ARTIFACT_MAX_MB") or 200), 2048))
+        max_files = max(1, min(int(config.cfg("ARTIFACT_MAX_FILES") or 60), 500))
+        max_bytes = max_mb * 1024 * 1024
+        found: dict[str, dict] = {}
+
+        for rel, pl in registered.items():
+            parts = Path(rel).parts
+            if any(x in skip for x in parts[:-1]):
+                continue
+            info = _artifact_file_info(base, rel)
+            if not info:
+                continue
+            _, st = info
+            if st.st_size > max_bytes:
+                continue
+            found[rel] = {"path": rel, "size": st.st_size,
+                          "mtime": float(pl.get("ts") or st.st_mtime), "source": "registered"}
+
+        candidates: list[Path] = []
+        if base.is_dir() and scan_depth:
+            for n in range(1, scan_depth + 1):
+                try:
+                    candidates.extend(base.glob("/".join(["*"] * n)))
+                except OSError:
+                    pass
+        for p in candidates:
+            if not p.is_file() or p.name.startswith("."):
+                continue
+            parts = p.relative_to(base).parts
+            if any(x in skip for x in parts[:-1]):
+                continue
+            rel = p.relative_to(base).as_posix()
+            if rel.startswith("uploads/"):
+                continue
+            info = _artifact_file_info(base, rel)
+            if not info:
+                continue
+            _, st = info
+            if st.st_size > max_bytes:
+                continue
+            it = found.get(rel)
+            if it:
+                it.update({"size": st.st_size, "mtime": max(it["mtime"], st.st_mtime),
+                           "source": "registered" if rel in registered else "scanned"})
+            else:
+                found[rel] = {"path": rel, "size": st.st_size,
+                              "mtime": st.st_mtime, "source": "scanned"}
+        rows = sorted(found.values(), key=lambda x: x["mtime"], reverse=True)[:min(max(1, limit), max_files)]
+        for r in rows:
+            r["url"] = _file_url(r["path"], sid)
+        return {"files": rows}
+    finally:
+        config.SESSION_BASE.reset(tok)
 
 
 @app.get("/uploads/{sid}")
 def list_uploads(sid: str):
-    return {"files": _upload_entries(sid)}
+    return {"files": [dict(e, url=_file_url(e["path"], sid))
+                      for e in _upload_entries(sid)]}
 
 
 @app.delete("/uploads/{sid}")
@@ -576,7 +770,8 @@ def delete_upload(sid: str, body: DeleteUploadBody):
 
 
 @app.post("/upload/{sid}")
-async def upload(sid: str, file: UploadFile = File(...)):
+async def upload(sid: str, background_tasks: BackgroundTasks,
+                 file: UploadFile = File(...)):
     name = Path(file.filename or "upload.bin").name
     if not name or name in (".", ".."):
         raise HTTPException(400, "非法文件名")
@@ -596,7 +791,150 @@ async def upload(sid: str, file: UploadFile = File(...)):
         config.SESSION_BASE.reset(tok)
     db.append_event(sid, "file_uploaded", {"path": rel, "size": len(data), "ts": time.time()})
     logger.info("upload sid=%s path=%s bytes=%d", sid, rel, len(data))
-    return {"ok": True, "path": rel, "size": len(data)}
+    # 上传只落盘：不做任何自动解析。等用户提交指令后，由 Agent 调用 vision 工具，
+    # 并把用户本轮指令作为 VLM 提示词（见 tools.run_vision / vlm.vision）。
+    out = {"ok": True, "path": rel, "size": len(data)}
+    return out
+
+
+# ---------------------------------------------------------------- 多模态 VLM 解析
+
+def _attach_vlm_text(sid: str, name: str, text: str, meta: dict | None = None) -> None:
+    """把解析结果作为一条 user 消息写回会话：模型下一轮能看到，刷新页面也能看到。
+
+    用 VLM_MARK 前缀让前端换标题；不新增 SSE 事件类型、不改 prompt.py。
+    长度按 MAX_OBS_CHARS 掐头去尾，避免一张图的识别结果把上下文撑爆。
+    """
+    meta = meta or {}
+    def _clock(sec):
+        try:
+            return time.strftime("%H:%M:%S", time.localtime(float(sec)))
+        except (TypeError, ValueError, OSError):
+            return ""
+
+    bits = [f"模型 {meta.get('model') or config.cfg('VLM_MODEL')}"]
+    if meta.get("side"):
+        bits.append(f"{meta['side']}px")
+    if meta.get("kind") == "pdf":
+        bits.append(f"{meta.get('pages')}/{meta.get('total')} 页")
+    if meta.get("started_at"):
+        bits.append(f"开始 {_clock(meta['started_at'])}")
+    if meta.get("finished_at"):
+        bits.append(f"完成 {_clock(meta['finished_at'])}")
+    if meta.get("ms") is not None:
+        bits.append(f"{meta['ms'] / 1000:.1f}s")
+    if meta.get("cached"):
+        bits.append("缓存命中")
+    bits.append(f"prompt {meta.get('prompt_version') or vlm.prompt_version()}")
+    head = " · ".join(str(x) for x in bits)
+    note = "> 机器识别结果，引用原文/数字前请与附件核对；带「存疑」的条目不要当事实使用。"
+    cap = int(config.cfg("MAX_OBS_CHARS"))
+    body = text if len(text) <= cap else (
+        text[:int(cap * 0.6)] + "\n…[解析结果过长，中段省略]…\n" + text[-int(cap * 0.4):])
+    msgs = db.load_messages(sid)
+    msgs.append({"role": "user", "ts": time.time(),
+                 "content": f"{vlm.VLM_MARK} {name}\n{head}\n{note}\n\n{body}"})
+    db.save_messages(sid, msgs)
+
+
+async def _vlm_bg_parse(sid: str, rel: str, name: str, data: bytes) -> None:
+    """已停用：上传不再自动解析。保留仅供旧会话数据兼容，新链路不调用。"""
+    state, brief = "ok", ""
+    t0 = time.time()
+    timing = {}
+    try:
+        text, meta = await asyncio.to_thread(vlm.parse_full, name, data)
+        t1 = time.time()
+        meta = dict(meta or {})
+        meta.setdefault("ms", int((t1 - t0) * 1000))
+        meta["started_at"], meta["finished_at"] = t0, t1
+        timing = {k: meta[k] for k in ("started_at", "finished_at", "ms")}
+        _attach_vlm_text(sid, name, text, meta)
+        brief = text[:4000]
+    except Exception as e:                         # noqa: BLE001
+        state, brief = "error", str(e)
+        logger.warning("vlm parse failed sid=%s path=%s err=%s", sid, rel, e)
+        _attach_vlm_failure(sid, name, str(e))
+    finally:
+        db.append_event(sid, "vlm_done",
+                        {"path": rel, "state": state, "text": brief,
+                         "ts": time.time(), **timing})
+
+
+def _attach_vlm_failure(sid: str, name: str, err: str) -> None:
+    """解析失败也要让模型知道「附件存在但没读成」，否则它只能瞎猜或去 bash 探查。"""
+    msgs = db.load_messages(sid)
+    msgs.append({"role": "user", "ts": time.time(), "content": (
+        f"{vlm.VLM_FAIL_MARK} {name}\n"
+        f"原因：{err}\n"
+        "处理建议：调用 vision(path) 重试一次；仍失败就向用户说明是网关/超时问题，请其点「重新解析」。"
+    )})
+    db.save_messages(sid, msgs)
+
+
+@app.get("/vlm/result/{sid}")
+def vlm_result(sid: str, path: str = ""):
+    """前端轮询自动解析结果。只读事件流，不碰磁盘；不新增 SSE 事件类型。"""
+    wanted = (path or "").strip()
+    for e in reversed(db.events_since(sid, 0)):
+        payload = e.get("payload") or {}
+        if str(payload.get("path") or "") != wanted:
+            continue
+        if e["kind"] == "vlm_done":
+            return {"state": payload.get("state") or "ok",
+                    "text": str(payload.get("text") or ""),
+                    "started_at": payload.get("started_at"),
+                    "finished_at": payload.get("finished_at"),
+                    "ms": payload.get("ms")}
+        if e["kind"] == "vlm_pending":
+            return {"state": "pending"}
+        if e["kind"] == "file_deleted":
+            return {"state": "deleted"}
+    return {"state": "none"}
+
+
+def _vlm_read_upload(sid: str, rel: str) -> tuple[str, bytes]:
+    """只允许读本会话 uploads/ 下的文件，和 DELETE /uploads 同一套路径校验。"""
+    rel = (rel or "").strip().replace("\\", "/")
+    if (not rel.startswith("uploads/") or rel.count("/") != 1
+            or ".." in rel or not rel.split("/", 1)[1]):
+        raise HTTPException(400, "只能解析本会话上传的附件")
+    sess = db.get_session(sid) or {}
+    tok = config.SESSION_BASE.set(str(sess.get("workdir") or ""))
+    try:
+        p = tools.safe(rel)
+        up_dir = (config.session_base() / "uploads").resolve()
+        if not p.is_relative_to(up_dir) or not p.is_file():
+            raise HTTPException(404, "附件不存在")
+        return p.name, p.read_bytes()
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    finally:
+        config.SESSION_BASE.reset(tok)
+
+
+@app.post("/vlm/parse/{sid}")
+async def vlm_parse_upload(sid: str, body: VlmParseBody):
+    """手动重新解析（VLM 刚配好 / 自动解析失败时用），结果同样写回会话。"""
+    if not vlm.enabled():
+        raise HTTPException(400, "未配置 VLM：请设置 VLM_API_KEY 环境变量及 VLM_BASE_URL / VLM_MODEL")
+    name, data = _vlm_read_upload(sid, body.path)
+    if not vlm.supported(name):
+        raise HTTPException(400, f"该文件类型不支持 VLM 解析：{name}")
+    t0 = time.time()
+    try:
+        text, meta = await run_in_threadpool(
+            vlm.parse_full, name, data,
+            mode=body.mode, pages=body.pages, force=body.force)
+    except Exception as e:                         # noqa: BLE001
+        raise HTTPException(502, f"VLM 解析失败：{e}")
+    t1 = time.time()
+    meta = dict(meta or {})
+    meta.setdefault("ms", int((t1 - t0) * 1000))
+    meta["started_at"] = t0
+    meta["finished_at"] = t1
+    _attach_vlm_text(sid, name, text, meta)
+    return {"ok": True, "path": body.path, "text": text, "meta": meta}
 
 
 @app.get("/files/{path:path}")
@@ -659,9 +997,11 @@ def library_list(kind: str):
 
 
 @app.get("/library/{kind}/{name}")
-def library_get(kind: str, name: str):
+def library_get(kind: str, name: str, file: str = ""):
+    """file 查询参数用于技能 Level 2：按需读 references/*.md，不新增路由。"""
     try:
-        return {"name": name, "content": library.get_item(kind, name)}
+        content = library.read_extra(kind, name, file) if file else library.get_item(kind, name)
+        return {"name": name, "content": content, "file": file}
     except (ValueError, FileNotFoundError) as e:
         raise HTTPException(400 if isinstance(e, ValueError) else 404, str(e))
 
@@ -732,7 +1072,7 @@ if __name__ == "__main__":
     import uvicorn
     mode = "项目开发模式" if config.cfg("PROJECT_MODE") else "普通模式"
     sb = " + Seatbelt" if security.seatbelt_ready() else ""
-    print(f"mojave-harness v0.5.14\n工作区: {config.ROOT}\nShell:  {config.SHELL_BIN}\n"
+    print(f"mojave-harness v0.6.5\n工作区: {config.ROOT}\nShell:  {config.SHELL_BIN}\n"
           f"数据库: {config.DB_PATH}\n模式:   {mode}{sb}\n"
           f"工具:   {len(tools.TOOLS)} 个\n模型:   {config.cfg('DS_MODEL')}\n"
           f"打开:   http://127.0.0.1:{int(config.cfg('PORT'))}")

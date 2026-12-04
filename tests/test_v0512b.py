@@ -104,7 +104,7 @@ console.log(JSON.stringify([...b.classList._s]));
 def test_readme_is_product_doc_not_release_log():
     t = (ROOT / "README.md").read_text(encoding="utf-8")
     assert t.startswith("# mojave-harness")
-    assert "0.5.14" in t.splitlines()[0]
+    assert "0.6.5" in t.splitlines()[0]
     for k in ("产品是什么", "核心特点", "功能清单", "依赖", "快速部署", "详细文档"):
         assert k in t, k
     # 发布过程记录已迁出 README
@@ -154,12 +154,12 @@ def test_version_stays_0512():
     断言同步到当前版本，但保留「不提前跳到下一版」的结构性检查。"""
     from pathlib import Path
     import re
-    assert harness.__version__ == "0.5.14"
+    assert harness.__version__ == "0.6.5"
     app = (ROOT / "app.py").read_text(encoding="utf-8")
-    assert 'version="0.5.14"' in app
-    assert "v0.5.14" in _html()
-    assert "0.5.14" in app and "0.5.14" in _html()  # 版本已提升至 0.5.14
-    assert "# mojave-harness v0.5.14" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert 'version="0.6.5"' in app
+    assert "v0.6.5" in _html()
+    assert "0.6.5" in app and "0.6.5" in _html()  # 版本已提升至 0.6.5
+    assert "# mojave-harness v0.6.5" in (ROOT / "README.md").read_text(encoding="utf-8")
     # health 与测试断言同步
-    assert re.search(r'j\["version"\] == "0\.5\.14"',
+    assert re.search(r'j\["version"\] == "0\.6\.5"',
                      (ROOT / "tests/test_api.py").read_text(encoding="utf-8"))

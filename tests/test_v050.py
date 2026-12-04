@@ -153,7 +153,7 @@ def test_frontend_v050_static_contract():
     # 9) 记忆 / 技能三按钮垂直 + 管理页
     for k in ('id="btnMemory"', 'id="btnSkills"', "＋ 新会话",
               'id="panelView"', "async function renderLibrary(", "function setView(",
-              "/library/", "libImportBtn", "用这个"):
+              "/library/", "libImportBtn", "渐进披露三级"):
         assert k in html, k
     assert "flex-direction:column" in html
     assert 'id="asfoot"' in html and "mojave-harness · v" in html and "0.5.0 · ©" not in html

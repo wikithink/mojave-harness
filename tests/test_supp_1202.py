@@ -1,4 +1,4 @@
-"""v0.5.14 同版本补充（12-02 15:00 反馈）：六条实机需求回归。
+"""v0.6.5 同版本补充（12-02 15:00 反馈）：六条实机需求回归。
 
 1 重复气泡：answer/answer_full 状态机幂等性 + 服务端 seq=0 补发防护；
 2 移动端「（点「发送」提交）」冗余提示去掉；
@@ -16,7 +16,7 @@ from pathlib import Path
 from harness import agent, db
 
 ROOT = Path(__file__).resolve().parent.parent
-VER = "0.5.14"
+VER = "0.6.5"
 PREV = "0.5.13"
 
 
@@ -40,7 +40,7 @@ def test_version_unchanged():
     assert f'version="{VER}"' in _app()
     assert f"v{VER} · © 2026" in _html()
     assert f"## v{VER}" in (ROOT / "docs/release.md").read_text(encoding="utf-8")
-    assert db.SCHEMA_VERSION == 6          # 本轮无 schema 变更
+    assert db.SCHEMA_VERSION == 7          # v0.6.5 / v0.6.4 起因为 vlm_cache 表升到 7
 
 
 # ---------------------------------------------------------------- 1. 重复气泡
@@ -77,6 +77,7 @@ function bubble(role,text,ts){
 }
 function setBody(n,t){n.raw=t;}
 function scroll(){}
+function flushStreamIdle(){}
 function render(kind,p){
   if(p.__seq&&p.__seq<=lastSeq)return;
   lastSeq=Math.max(lastSeq,p.__seq||0);
@@ -174,7 +175,7 @@ def test_mermaid_frontend_no_cdn_and_has_fallback():
     assert "host.textContent=src" in h
     assert "window.addEventListener('load'" in h
     assert "if(window.renderMermaid)window.renderMermaid(true);" in h
-    assert "if(window.renderMermaid)window.renderMermaid();" in h
+    assert "window.renderMermaidIn" in h   # 渲染入口仍在（解析卡改为展开时定向渲染）
     assert "if(closed&&lang.toLowerCase()==='mermaid')" in h
     # 11.17.2 同版本补充：SVG 保留自然尺寸，由 mmFit() 按块宽等比缩放居中
     assert ".md .mermaid-block svg{max-width:none!important" in h

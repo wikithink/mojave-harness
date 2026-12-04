@@ -52,15 +52,7 @@ DEFAULT_MEMORY = {
 
 （在这里写任何你希望 Agent 长期记住的事实、偏好、项目背景。）
 """,
-    "agent.md": """# Agent 行为约定
-
-- 先取证再动手；能只读就不要写。
-- 每个 Turn 可以连续多个 Step，完成后直接给结论，不要再调工具。
-- 写文件优先用 write_file / edit_file，方便我看 diff。
-- 遇到不确定的操作，把命令交给守卫，由我决定批准或拒绝。
-
-（在这里写你希望 Agent 始终遵守的工作方式。）
-""",
+    "agent.md": "# Agent 行为约定\n\n- 先取证再动手；能只读就不要写。\n- 每个 Turn 可以连续多个 Step，完成后直接给结论，不要再调工具。\n- 写文件优先用 write_file / edit_file，方便我看 diff。\n- 遇到不确定的操作，把命令交给守卫，由我决定批准或拒绝。\n\n## Markdown 公式（LaTeX）约定\n\n行内用 `$E=mc^2$`，独占一行用 `$$…$$`；渲染器是本地 MathJax 3.2.2（断网可用）。\n\n- 粗体一律优先 `\\mathbf{x}`（基础命令，任何构建都可用）。`\\boldsymbol` / `\\bm` /\n  `\\pmb` / `\\mathbfit` 已在页面里映射到 `\\mathbf`，不会报红，但只保证正体粗，\n  希腊字母粗斜体不保证；需要粗斜体写 `\\mathbf{\\mathit{...}}`。\n- 渲染器是单文件离线构建，不加载任何扩展分块：不要写 `\\usepackage`，也不要输出\n  需要 amssymb、physics、mhchem 等扩展才能解析的命令。\n- 公式里不要写 Markdown 强调符号；`_` `*` `\\` 由公式占位保护，但请仍保持 TeX 语法完整。\n\n## 附件（图片 / PDF）\n\n上传附件不会自动解析。用户提交指令后，若指令涉及已上传的图片 / PDF，第一步调用\n`vision(path, mode=...)`；解析提示词由服务端自动取用户本轮指令，不需要你填写。\n不要用 bash 去 `ls` / `file` / `sips` / `sqlite3` 探查配置或拼 base64 请求接口。\n消息里以 `[VLM 附件解析]` 开头的内容是机器识别结果，直接使用、不要重复解析；\n带「存疑」的条目不得当作事实，引用数字前请与原文核对。\n\n（在这里写你希望 Agent 始终遵守的工作方式。）\n",
 }
 
 DEFAULT_SKILLS = {
@@ -170,6 +162,29 @@ def migrate_legacy_skills() -> list[str]:
     return moved
 
 
+OLD_AGENT_MD = "# Agent 行为约定\n\n- 先取证再动手；能只读就不要写。\n- 每个 Turn 可以连续多个 Step，完成后直接给结论，不要再调工具。\n- 写文件优先用 write_file / edit_file，方便我看 diff。\n- 遇到不确定的操作，把命令交给守卫，由我决定批准或拒绝。\n\n（在这里写你希望 Agent 始终遵守的工作方式。）\n"
+
+
+PREV_AGENT_MD = '# Agent 行为约定\n\n- 先取证再动手；能只读就不要写。\n- 每个 Turn 可以连续多个 Step，完成后直接给结论，不要再调工具。\n- 写文件优先用 write_file / edit_file，方便我看 diff。\n- 遇到不确定的操作，把命令交给守卫，由我决定批准或拒绝。\n\n## Markdown 公式（LaTeX）约定\n\n行内用 `$E=mc^2$`，独占一行用 `$$…$$`；渲染器是本地 MathJax 3.2.2（断网可用）。\n\n- 粗体、粗斜体优先写 `\\mathbf{x}`、`\\boldsymbol{v}`、`\\mathbfit{v}`；\n  `\\bm{x}` / `\\pmb{x}` 也能用，但**不要**依赖额外的 LaTeX 宏包（渲染器只加载了\n  `base / ams / newcommand / boldsymbol / noundefined`，`\\usepackage` 一律无效）。\n- 不确定某个命令是否受支持时，改用最基本的 `\\mathbf` / `\\mathit`，不要输出\n  需要 amssymb、bm、physics 等宏包才能解析的命令。\n- 公式里不要写 Markdown 强调符号；`_` `*` `\\` 由公式占位保护，但请仍保持 TeX 语法完整。\n\n## 附件（图片 / PDF）\n\n用户上传附件并让你描述 / 解析 / 提取时，第一步调用 `vision(path, mode=...)`，\n不要用 bash 去 `ls` / `file` / `sips` / `sqlite3` 探查配置或拼 base64 请求接口。\n消息里以 `[VLM 附件解析]` 开头的内容就是机器识别结果，直接使用、不要重复解析；\n带「存疑」的条目不得当作事实，引用数字前请与原文核对。\n\n（在这里写你希望 Agent 始终遵守的工作方式。）\n'
+
+
+def _upgrade_agent_md(d: Path, defaults: dict) -> None:
+    """老库已有 .seeded 也要能拿到新版约定：只在用户没改过（内容仍等于旧种子）时覆盖，
+    自定义过的一律保留。不碰 user.md。
+    """
+    f = d / "agent.md"
+    try:
+        if not f.is_file():
+            return
+        cur = f.read_text(encoding="utf-8").strip()
+        # 老库（原始种子）与上一版（含 boldsymbol 措辞的种子）都升级；
+        # 用户自己改过的一律保留，绝不覆盖。
+        if cur in (OLD_AGENT_MD.strip(), PREV_AGENT_MD.strip()):
+            f.write_text(defaults["agent.md"], encoding="utf-8")
+    except OSError:
+        pass
+
+
 def ensure_defaults() -> None:
     """只在目录首次创建时写内置文件；之后用户删掉不会复活。"""
     migrate_legacy_skills()
@@ -177,6 +192,8 @@ def ensure_defaults() -> None:
         d = root(kind)
         marker = d / ".seeded"
         if marker.exists():
+            if kind == "memory":
+                _upgrade_agent_md(d, defaults)
             continue
         for name, content in defaults.items():
             if kind == "skills":
@@ -188,6 +205,23 @@ def ensure_defaults() -> None:
             if not f.exists():
                 f.write_text(content, encoding="utf-8")
         marker.write_text(str(time.time()), encoding="utf-8")
+
+
+def read_extra(kind: str, name: str, rel: str) -> str:
+    """Level 2：读技能文件夹里的参考文档（只读、白名单、防穿越）。"""
+    if check_kind(kind) != "skills":
+        raise ValueError("只有技能支持参考文件")
+    d = root(kind) / check_dir_name(name)
+    raw = str(rel or "").strip().replace("\\", "/")
+    if (not raw or raw.startswith("/") or ".." in PurePosixPath(raw).parts
+            or not re.fullmatch(r"[A-Za-z0-9_\-/\u4e00-\u9fff.]{1,160}", raw)):
+        raise ValueError("参考文件路径非法")
+    p = (d / raw).resolve()
+    if not p.is_relative_to(d.resolve()) or not p.is_file():
+        raise FileNotFoundError(f"参考文件不存在：{raw}")
+    if p.suffix.lower() not in {".md", ".markdown", ".txt", ".json", ".yaml", ".yml", ".csv"}:
+        raise ValueError("只允许读 Markdown / 文本 / 配置类参考文件")
+    return p.read_text(encoding="utf-8", errors="replace")[:MAX_BYTES]
 
 
 def excerpt(text: str) -> str:
@@ -210,10 +244,12 @@ def list_items(kind: str) -> list[dict]:
                 txt = f.read_text(encoding="utf-8")
             except OSError:
                 txt = ""
-            extra = sum(1 for p in sub.rglob("*") if p.is_file()) - 1
+            extras = sorted(p.relative_to(sub).as_posix() for p in sub.rglob("*")
+                            if p.is_file() and p != f and not p.name.startswith("."))
+            extra = len(extras)
             out.append({"name": sub.name, "size": f.stat().st_size,
                         "mtime": f.stat().st_mtime, "excerpt": excerpt(txt),
-                        "files": max(0, extra)})
+                        "files": max(0, extra), "file_list": extras[:40]})
     else:
         for f in sorted(p for p in root(kind).glob("*.md") if p.is_file()):
             try:
@@ -395,7 +431,7 @@ def system_context() -> str:
             names.append(f"- {it['name']}：{it['excerpt'] or '（无简介）'}")
         if names:
             parts.append("【可用技能】这里只是索引，加载全文前不要推断或遵循技能内容；"
-                         "用户点「用这个」会把 SKILL.md 全文带入下一轮消息：\n"
+                         "需要时用 skill(action='view', name='...') 按需加载全文：\n"
                          + "\n".join(names[:20]) + "\n")
         out = "\n".join(parts)
         return ("\n" + out) if len(parts) > 1 else ""

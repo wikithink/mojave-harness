@@ -1,4 +1,4 @@
-"""v0.5.14：注入消息 SYSTEM 折叠卡 / 压缩归档恢复 / 工作目录行隐藏 / 登录页轮廓。
+"""v0.6.5：注入消息 SYSTEM 折叠卡 / 压缩归档恢复 / 工作目录行隐藏 / 登录页轮廓。
 
 用户实机反馈四条：
 1 登录页白天夜晚按钮只留图标（仅 CentOS 分支）；
@@ -20,8 +20,8 @@ import pytest
 from harness import agent, db, prompt
 
 ROOT = Path(__file__).resolve().parent.parent
-OLD = "0.5.13"
-NEW = "0.5.14"
+OLD = "0.5.15"
+NEW = "0.6.5"
 
 
 def _html() -> str:
@@ -40,7 +40,7 @@ def test_version_bumped():
     assert f'version="{NEW}"' in _app()
     assert f"v{NEW} · © 2026" in _html()
     assert (ROOT / "README.md").read_text(encoding="utf-8").splitlines()[0].find(NEW) > 0
-    assert "## v0.5.14" in (ROOT / "docs/release.md").read_text(encoding="utf-8")
+    assert "## v0.6.5" in (ROOT / "docs/release.md").read_text(encoding="utf-8")
     # 运行时四个关键文件不能有旧号残留（历史发布记录里的旧号不算）
     for rel in ("harness/__init__.py", "app.py", "index.html"):
         assert OLD not in (ROOT / rel).read_text(encoding="utf-8"), rel
@@ -215,7 +215,7 @@ def test_archive_event_is_silent_in_frontend():
 
 def test_no_schema_change():
     """本轮刻意不加表、不升 SCHEMA_VERSION。"""
-    assert db.SCHEMA_VERSION == 6
+    assert db.SCHEMA_VERSION == 7
     d = (ROOT / "harness/db.py").read_text(encoding="utf-8")
     assert "archives_for_sid" in d
     assert "CREATE TABLE" in d and "archives(" not in d

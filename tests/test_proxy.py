@@ -392,4 +392,4 @@ def test_system_hint_only_when_enabled(monkeypatch):
 
 def test_version_unchanged():
     import harness
-    assert harness.__version__ == "0.5.14"
+    assert harness.__version__ == "0.6.5"

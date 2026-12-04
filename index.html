@@ -147,11 +147,25 @@ html[data-theme="light"] details.archcard .architem .archcalls{background:#f6f8f
   /* 附件清单常驻页面右下空白（footer 上方），不再插在会话顶部 */
   .sessionfiles{position:fixed;right:18px;bottom:calc(var(--footer-h, 170px) + 16px);z-index:6;width:min(238px,22vw);max-height:42vh;overflow:auto;
     border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:var(--panel);font-size:11px;box-shadow:0 8px 26px rgba(0,0,0,.35)}
-  .sessionfiles .sfh{color:var(--dim);letter-spacing:.5px;margin-bottom:6px}
+  .sessionfiles .sfh{color:var(--dim);letter-spacing:.5px;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.sessionfiles .sfh .sfhide{cursor:pointer;border:0;background:none;color:var(--dim);font-size:10.5px;padding:0 2px;letter-spacing:0}
+.sessionfiles .sfh .sfhide:hover{color:var(--err)}
   .sessionfiles .sfitem{display:flex;gap:8px;align-items:center;padding:2px 0}
   .sessionfiles .sfitem a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sessionfiles .sfitem b{cursor:pointer;font-weight:400;color:var(--dim)}
   .sessionfiles .sfitem b:hover{color:var(--err)}
+/* 附件项的 VLM 手动解析按钮（仅图片 / PDF） */
+.sessionfiles .sfitem b.sfvlm{color:var(--blue);font-size:11px}
+.sessionfiles .sfitem b.sfvlm:hover{color:var(--acc)}
+/* 技能页：三级渐进披露（L2 参考文件按需加载） */
+.skillpd{margin-top:8px;border-top:1px solid var(--line);padding-top:7px;font-size:11px;color:var(--dim)}
+.skillpd summary{cursor:pointer}
+.skillpdbody{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;max-height:120px;overflow:auto}
+.skillpdbody button{font-size:10.5px;padding:2px 6px}
+.skillrefpre{display:block;white-space:pre-wrap;max-height:220px;overflow:auto;background:var(--panel);
+  border:1px solid var(--line);border-radius:5px;padding:7px;margin:6px 0 0;font-size:11px;color:var(--fg)}
+html[data-theme="light"] .skillrefpre{background:#fff}
+
   .wrap{max-width:900px;margin:0 auto}
   /* 消息分层：外框一律等宽（铺满 wrap），只有内部文字对齐与配色不同 */
   .msg{width:100%;max-width:100%;margin:0 0 12px;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel);word-break:break-word;white-space:pre-wrap}
@@ -177,6 +191,34 @@ html[data-theme="light"] details.archcard .architem .archcalls{background:#f6f8f
   .md code{background:#0d131b;border:1px solid #2a3240;border-radius:3px;padding:1px 4px;font:12px/1.5 ui-monospace,Menlo,monospace;color:#ffd9a0}
   .md pre{margin:0 0 10px;padding:10px 12px;background:#0d131b;border:1px solid #2a3240;border-radius:6px;overflow:auto}
   .md pre code{background:none;border:0;padding:0;color:#cbd5e1;font:12px/1.55 ui-monospace,Menlo,monospace;white-space:pre}
+/* VLM 附件解析结果 */
+.vlmcard{width:100%;max-width:100%;box-sizing:border-box;margin:6px 0 12px;border:1px dashed #3a4250;
+  border-radius:8px;background:#101720;padding:0 11px;white-space:normal}
+.vlmcard>summary{cursor:pointer;list-style:none;padding:8px 0;color:var(--dim);font-size:11.5px;
+  letter-spacing:.3px;display:flex;gap:8px;align-items:center}
+.vlmcard>summary::-webkit-details-marker{display:none}
+.vlmcard>summary:before{content:'▸';font-size:10px}
+.vlmcard[open]>summary:before{content:'▾'}
+.vlmcard .vlmbody{font-size:12.5px;line-height:1.6;border-top:1px solid var(--line);padding:8px 0 10px}
+.vlmcard .vlmtip{color:var(--warn,#ffb454);font-size:11px}
+.vlmcard>summary .vlmtime{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.vlmcard.vlmfail{border-color:var(--err)}
+html[data-theme="light"] .vlmcard{background:#f3f5f9;border-color:#d8dee8}
+.note.vlmnote{white-space:normal;background:#101720;border:1px dashed #3a4250;border-radius:7px;padding:9px 11px}
+.note.vlmnote .vlmh{color:var(--dim);font-size:11px;letter-spacing:.5px;margin-bottom:6px}
+.note.vlmnote .vlmbody{font-size:12.5px;line-height:1.6}
+.msg.vlmmsg .who{color:var(--dim)}
+html[data-theme="light"] .note.vlmnote{background:#f3f5f9;border-color:#d8dee8}
+.vlmdoubt{background:rgba(255,180,84,.12);border-left:3px solid #ffb454;border-radius:4px;padding:4px 9px;margin:6px 0}
+.vlmnote.vlmfail{border-color:var(--err)}
+.vlmnote.vlmfail .vlmh{color:var(--err)}
+html[data-theme="light"] .vlmdoubt{background:rgba(255,180,84,.16)}
+
+/* MathJax SVG 输出：跟随深浅主题；独占一行的 $$…$$ 由 MathJax 生成 display 容器居中 */
+.md mjx-container[jax="SVG"]{color:var(--fg);fill:currentColor;stroke:currentColor}
+.md mjx-container[jax="SVG"][display="true"]{margin:.7em auto;text-align:center}
+.md mjx-container[jax="SVG"] svg{color:var(--fg)}
+
   .md table{border-collapse:collapse;width:100%;margin:8px 0;font-size:12px}
   .md th,.md td{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
   .md th{background:#1c2531;color:var(--fg);font-weight:600}
@@ -292,6 +334,27 @@ html[data-theme="light"] details.archcard .architem .archcalls{background:#f6f8f
   .rectable .rr:last-child{border-bottom:0}
   .rectable .rr:hover{background:#202837}
   .rectable .rr.sel{background:#243247}
+/* 工具页：与规则页同宽抽屉、同样的表格观感，但列数按工具详情单独排 */
+.tltable{border:1px solid var(--line);border-radius:6px;overflow:hidden;font-size:11.5px}
+.tlh,.tlr{display:grid;grid-template-columns:minmax(96px,.8fr) minmax(0,2.1fr) minmax(0,1.15fr) minmax(0,1.35fr) minmax(0,.95fr);
+  gap:8px;align-items:start;padding:7px 9px;border-bottom:1px solid var(--line)}
+.tlh{color:var(--dim);font-weight:600;background:var(--panel);position:sticky;top:0;z-index:1}
+.tlr:last-child{border-bottom:0}
+.tlr:hover{background:#202837}
+html[data-theme="light"] .tlr:hover{background:#eef2f7}
+.tlr>span{min-width:0;word-break:break-word;line-height:1.5}
+.tlr .tn{font-weight:600;color:var(--blue)}
+.tlr .tg{color:var(--dim)}
+.tlok{color:var(--acc)}.tlno{color:var(--err)}
+.tlsum{color:var(--dim);font-size:11.5px;margin:0 0 8px}
+.sessionfiles .sfh2{color:var(--dim);letter-spacing:.3px;margin:9px 0 4px;padding-top:6px;border-top:1px solid var(--line);font-size:10.5px}
+.sessionfiles .sfitem a.dl{color:var(--blue)}
+@media (max-width: 760px){
+  .tlh{display:none}
+  .tlr{grid-template-columns:1fr;gap:3px}
+  .tlr>span:before{content:attr(data-l) ' · ';color:var(--dim)}
+}
+
   .rcode{font:11px/1.45 ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .rdim{color:var(--dim)}
   .rlv{font-weight:600}
@@ -395,9 +458,26 @@ html[data-theme="light"] details.syscard pre,html[data-theme="light"] details.ar
   html[data-theme="light"] .libedit textarea,html[data-theme="light"] .libedit input[type=text]{background:#fff}
   html[data-theme="light"] .sessionfiles{background:#fff;box-shadow:0 8px 26px rgba(30,45,70,.18)}
   body[data-view="panel"] .sessionfiles{display:none}
+/* 附件面板静止 10s 后收成右缘一枚小图标，避免长期遮挡正文 */
+.filepeek{position:fixed;right:18px;bottom:calc(var(--footer-h, 170px) + 16px);z-index:7;
+  min-width:44px;height:36px;padding:0 9px;gap:3px;border-radius:18px;border:1px solid var(--line);background:var(--panel);
+  color:var(--fg);font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.28)}
+/* 数量显示在图标内部；白天深灰，避免浅底白字看不清 */
+.filepeek .fpnum{position:static;min-width:0;height:auto;border-radius:0;background:none;
+  color:var(--fg);font-size:11px;line-height:1;padding:0;font-weight:600}
+html[data-theme="light"] .filepeek .fpnum{color:#40506a}
+/* toggle 图标两种状态都常显：收起态点开、展开态点收；面板上移给图标留位置 */
+body[data-files-collapsed="0"] .sessionfiles{bottom:calc(var(--footer-h, 170px) + 62px)}
+body[data-files-collapsed="1"] .sessionfiles{display:none}
+body[data-view="panel"] .filepeek{display:none}
+html[data-theme="light"] .filepeek{background:#fff;box-shadow:0 6px 20px rgba(30,45,70,.18)}
   /* 窄屏没有右侧空白：附件清单回到会话流里 */
   @media(max-width:1200px){
     .sessionfiles{position:static;width:auto;max-height:none;box-shadow:none;margin:0 0 12px}
+  /* 移动端附件在正文流里，不遮挡视线，不做自动收缩 */
+  body[data-files-collapsed="1"] .sessionfiles{display:block}
+  .filepeek{display:none!important}
   }
 </style>
 <style>
@@ -409,6 +489,9 @@ html[data-theme="light"] details.syscard pre,html[data-theme="light"] details.ar
   .md .mermaid-block pre{margin:6px 0 0;text-align:left;white-space:pre-wrap;word-break:break-word;cursor:auto}
   /* 全屏看图：遮罩层里放 SVG 克隆，滚轮 / 按钮缩放，Esc 或点空白关闭 */
   #mmZoom{position:fixed;inset:0;z-index:99;display:none;background:rgba(6,9,14,.9)}
+/* 白天模式：mermaid default 主题是深色字，黑底看不清；改白底微透明 */
+html[data-theme="light"] #mmZoom{background:rgba(255,255,255,.88)}
+html[data-theme="light"] #mmZoom .mzstage{background:rgba(255,255,255,.25)}
   #mmZoom.on{display:flex;flex-direction:column}
   #mmZoom .mzbar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-size:11px;color:var(--dim);flex-shrink:0}
   #mmZoom .mzbar .fill{flex:1;min-width:4px}
@@ -417,6 +500,31 @@ html[data-theme="light"] details.syscard pre,html[data-theme="light"] details.ar
 </style>
 <!-- 相对路径：<base href="/harness/"> 下自动解析成 /harness/static/…；根部署下是 /static/… -->
 <script defer src="static/mermaid.min.js"></script>
+<script>
+// MathJax 3.2.2 本地运行时（断网可用）：显式启用已打包在 tex-svg.js 内的 boldsymbol 组件，
+// 并把 LaTeX 常用的 \bm / \pmb / \mathbfit 映射到 \boldsymbol，避免未知命令渲染成红色错误文本。
+// 脚本改为「首次出现公式才加载」（见 ensureMathJax），普通对话零开销，不拖慢首 token。
+window.MathJax={
+  tex:{
+    // 离线单文件 tex-svg.js 里没有 input/tex/extensions/boldsymbol.js；
+    // 登记 [+] 只会让 autoload 去请求一个 404 分块，宏仍未定义，noundefined 画红字。
+    // 所以：去掉 autoload（不再发起任何离线扩展请求），四个命令全部用 macros 落到
+    // base 自带的 \mathbf / \mathit 上。语义是正体粗，希腊字母粗斜体不保证。
+    packages:{'[-]':['autoload']},
+    macros:{
+      boldsymbol:['{\\mathbf{#1}}',1],
+      bm:['{\\mathbf{#1}}',1],
+      pmb:['{\\mathbf{#1}}',1],
+      mathbfit:['{\\mathbf{\\mathit{#1}}}',1]
+    },
+    noundefined:{color:'',background:'',size:''},   // 兜底：其它未知宏也不再画红
+    inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']],processEscapes:true
+  },
+  svg:{fontCache:'global'},
+  options:{skipHtmlTags:['script','noscript','style','textarea','pre','code','annotation','annotation-xml','audio','video','picture','source']},
+  startup:{typeset:false}
+};
+</script>
 </head>
 <body data-welcome="1">
 <header>
@@ -430,6 +538,7 @@ html[data-theme="light"] details.syscard pre,html[data-theme="light"] details.ar
     <button class="tiny" id="btnSearch" title="搜索会话标题与对话内容">搜索</button>
     <button class="tiny" id="btnCfg">设置</button>
     <button class="tiny" id="btnRules" title="守卫规则 · 审批记录">规则</button>
+<button class="tiny" id="btnTools" title="当前工具详情与守卫分级">工具</button>
     <button class="tiny" id="btnAudit">审计</button>
   </div>
 </header>
@@ -441,7 +550,7 @@ html[data-theme="light"] details.syscard pre,html[data-theme="light"] details.ar
       <button class="nav" id="btnSkills"><span class="ico">⚡</span> 技能</button>
     </div>
     <div id="sessions"></div>
-    <div class="asfoot" id="asfoot">mojave-harness · v0.5.14 · © 2026</div>
+    <div class="asfoot" id="asfoot">mojave-harness · v0.6.5 · © 2026</div>
   </aside>
   <div class="chatcol">
     <div id="log"><div class="wrap" id="thread"></div></div>
@@ -489,6 +598,7 @@ html[data-theme="light"] details.syscard pre,html[data-theme="light"] details.ar
 const $ = s => document.querySelector(s);
 const thread = $('#thread'), statusEl = $('#status');
 let SID=null, lastSeq=0, streaming=false, answerEl=null, thoughtEl=null, configShown=false;
+let LAST_USER_EL=null, STREAM_OWNER=null, streamAbort=null;
 let answerFullSeen=false;   // 本轮 answer_full 终态已收到：后续残留 delta 一律忽略，防重复气泡
 let CURRENT_RUN=null, IDEM=null, LONG=2400, cfgCache=null, CUR_TS=0;
 let RENDER_TARGET=null, openEpoch=0, openInFlight=Promise.resolve();
@@ -544,22 +654,113 @@ function fitOverlays(){
 }
 
 // ---------------------------------------------------------------- 附件：正文常驻清单 + 删除
+let filesEpoch=0;
+let fileTimer=null;
+function syncFilePeek(){
+  const b=$('#filePeek');if(!b||!document.body||!document.body.dataset)return;
+  const collapsed=document.body.dataset.filesCollapsed==='1';
+  b.title=collapsed?'展开附件列表':'收起附件列表';
+  b.setAttribute('aria-label',b.title);
+  b.classList.toggle('opened',!collapsed);
+}
+function ensureFilePeek(n){
+  let b=$('#filePeek');
+  if(!b){
+    b=document.createElement('div');b.id='filePeek';b.className='filepeek';
+    b.setAttribute('role','button');
+    b.innerHTML='📎<span class="fpnum"></span>';
+    // 同一个图标随时双向切换：收起态展开，展开态立即收起（不必等 10 秒）
+    b.onclick=function(){
+      const collapsed=document.body&&document.body.dataset&&
+                      document.body.dataset.filesCollapsed==='1';
+      if(collapsed){
+        setFilesCollapsed(false);
+        const box=$('#sessionFiles');if(box)armFileCollapse(box);
+      }else{
+        clearTimeout(fileTimer);setFilesCollapsed(true);
+      }
+      syncFilePeek();
+    };
+    const host=document.body||document.documentElement;
+    if(host)host.appendChild(b);
+  }
+  b.querySelector('.fpnum').textContent=String(n||0);
+  syncFilePeek();
+}
+function setFilesCollapsed(on){
+  if(document.body&&document.body.dataset)document.body.dataset.filesCollapsed=on?'1':'0';
+  syncFilePeek();
+}
+function armFileCollapse(box){
+  clearTimeout(fileTimer);
+  if(typeof window!=='undefined'&&window.matchMedia&&
+     window.matchMedia('(max-width:760px)').matches){
+    setFilesCollapsed(false);return;                 // 移动端附件在正文流里，不收缩
+  }
+  setFilesCollapsed(false);
+  fileTimer=setTimeout(function(){setFilesCollapsed(true);},10000);
+  box.onmouseenter=function(){clearTimeout(fileTimer);};
+  box.onmouseleave=function(){armFileCollapse(box);};
+  box.onclick=function(){armFileCollapse(box);};
+}
 async function renderSessionFiles(){
-  const old=$('#sessionFiles');if(old)old.remove();
+  // 上传后 ensureSession() 里那次（空结果）与本轮并发，慢返回会删掉刚插入的面板。
+  // 用递增 epoch 让过期调用直接放弃，这是「首次上传不显示、切会话才出现」的根因。
+  const my=++filesEpoch;
   if(!SID)return;
-  let items=[];
-  try{items=(await (await fetch('/uploads/'+SID)).json()).files||[];}catch(e){}
-  if(!items.length)return;
+  let items=[], arts=[];
+  try{
+    const [a,b]=await Promise.all([
+      fetch('/uploads/'+SID).then(r=>r.json()),
+      fetch('/artifacts/'+SID).then(r=>r.json())
+    ]);
+    items=a.files||[]; arts=b.files||[];
+  }catch(e){}
+  if(my!==filesEpoch)return;
+  const old=$('#sessionFiles');if(old)old.remove();
+  if(!items.length&&!arts.length){clearTimeout(fileTimer);setFilesCollapsed(false);
+    const pk=$('#filePeek');if(pk)pk.remove();return;}
   const box=document.createElement('div');box.className='sessionfiles';box.id='sessionFiles';
-  const h=document.createElement('div');h.className='sfh';h.textContent='本会话附件 · '+items.length;box.appendChild(h);
+  const h=document.createElement('div');h.className='sfh';
+  h.innerHTML='本会话附件 · '+items.length+'<button type="button" class="sfhide" title="立即收起附件列表">收起 ✕</button>';
+  h.querySelector('.sfhide').onclick=function(e){
+    e.stopPropagation();clearTimeout(fileTimer);setFilesCollapsed(true);
+  };
+  box.appendChild(h);
   items.forEach(f=>{
     const d=document.createElement('div');d.className='sfitem';
     const name=String(f.path||'').split('/').pop();
-    d.innerHTML=`<a href="/files/${encodeURI(f.path)}?sid=${encodeURIComponent(SID||'')}" target="_blank" title="${esc(f.path)}">${esc(name)}</a><b title="删除附件">✕</b>`;
-    d.querySelector('b').onclick=()=>delUpload(f.path,null);
+    const url=f.url||('files/'+encodeURI(f.path)+'?sid='+encodeURIComponent(SID||''));
+    const isVlm=/\.(png|jpe?g|webp|gif|bmp|tiff?|pdf)$/i.test(String(f.path||''));
+    d.innerHTML='<a href="'+esc(url)+'" target="_blank" title="'+esc(f.path)+'">'+esc(name)+'</a>'+
+      (isVlm?'<b class="sfvlm" title="VLM 解析">🔎</b>':'')+
+      '<b title="删除附件">✕</b>';
+    if(isVlm){
+      const v=d.querySelector('.sfvlm');
+      v.onclick=async()=>{
+        if(v.dataset.busy)return;
+        v.dataset.busy='1';v.textContent='…';
+        try{await reparseVlm(f.path);}
+        finally{delete v.dataset.busy;v.textContent='🔎';}
+      };
+    }
+    d.querySelector('b:last-child').onclick=()=>delUpload(f.path,null);
     box.appendChild(d);
   });
+  if(arts.length){
+    const ah=document.createElement('div');ah.className='sfh2';
+    ah.textContent='生成文件 · '+arts.length+'（点名称下载）';box.appendChild(ah);
+    arts.forEach(f=>{
+      const d=document.createElement('div');d.className='sfitem';
+      const name=String(f.path||'').split('/').pop();
+      const kb=Number(f.size||0)>1024?Math.round(f.size/1024)+' KB':f.size+' B';
+      d.innerHTML='<a class="dl" href="'+esc(f.url)+'" target="_blank" title="'+esc(f.path)+'">⬇ '+esc(name)+'</a>'+
+                  '<span class="rdim" title="'+esc(f.source||'')+'">'+esc(kb)+'</span>';
+      box.appendChild(d);
+    });
+  }
   thread.insertBefore(box,thread.firstChild);
+  ensureFilePeek(items.length+arts.length);armFileCollapse(box);
 }
 async function delUpload(path,note){
   if(!SID)return;
@@ -572,10 +773,92 @@ async function delUpload(path,note){
   if(r.ok){if(note&&note.remove)note.remove();await renderSessionFiles();toast('已删除附件');}
   else toast('删除失败：'+(j.detail||'未知错误'),'err');
 }
-function uploadNote(path,size){
-  const n=el(`<div class="note">已上传 <a href="/files/${encodeURI(path)}?sid=${encodeURIComponent(SID||'')}" target="_blank">${esc(path)}</a> (${size||0} B) <button class="tiny" style="padding:0 5px;margin-left:6px">删除</button></div>`);
+function attachVlmCard(text,opt){
+  opt=opt||{};
+  const target=opt.last||LAST_USER_EL;
+  const name=String(opt.path||'附件').split('/').pop().slice(0,60);
+  const full=String(text||''), LIMIT=3000, cut=full.length>LIMIT;
+  const truncated=!!opt.truncated||cut||/\[已截断\]|\[降级\]/.test(full);
+  const shown=cut?full.slice(0,LIMIT)+'\n\n…（卡片仅显示前 3000 字，完整解析结果已交给模型）':full;
+  function clock(sec){
+    const n=Number(sec);if(!n||!isFinite(n))return '';
+    const d=new Date(n*1000),p=x=>String(x).padStart(2,'0');
+    return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+  }
+  function timeLine(){
+    const fin=Number(opt.finished_at||opt.ts)||0;
+    let start=Number(opt.started_at)||0, ms=Number(opt.ms);
+    if(!isFinite(ms)||ms<0)ms=NaN;
+    if(!ms){const m=full.match(/(\d+(?:\.\d+)?)\s*s(?:\s|·|$)/);if(m)ms=parseFloat(m[1])*1000;}
+    if(!start&&fin&&ms)start=fin-ms/1000;
+    const a=clock(start),b=clock(fin),dur=ms?(ms/1000).toFixed(1)+'s':'';
+    if(a&&b&&dur)return '开始 '+a+' · 完成 '+b+' · 耗时 '+dur;
+    if(b&&dur)return '完成 '+b+' · 耗时 '+dur;
+    if(b)return '完成 '+b;
+    return '';
+  }
+  const tl=timeLine();
+  const d=document.createElement('details');
+  d.className='vlmcard'+(opt.fail?' vlmfail':'');
+  const tip=truncated?'<span class="vlmtip">解析已完成，但内容被截断</span>':'';
+  const timeHtml=tl?'<span class="vlmtime">'+esc(tl)+'</span>':'';
+  d.innerHTML='<summary>🔎 附件解析 · '+esc(name)+' · '+(opt.fail?'失败':'已完成')+' '+timeHtml+' '+tip+'</summary><div class="vlmbody md"></div>';
+  // 旧提示词 / 旧缓存里可能残留「逐字 / 结构 / 存疑」段落标签：那不是图片内容，展示前剥掉
+  const cleaned=String(shown||'').replace(/\*{0,2}\[(逐字|结构|存疑)\]\*{0,2}\s*[:：]?\s*/g,'');
+  let html=markdown(cleaned);
+  html=html.replace(/(<p>\[存疑\][\s\S]*?<\/p>)/g,'<div class="vlmdoubt">$1</div>');
+  d.querySelector('.vlmbody').innerHTML=html;
+  // 默认折叠；紧跟在「我」的输入下方，右对齐作为附属卡片
+  if(target&&target.parentNode)target.insertAdjacentElement('afterend',d);
+  else (RENDER_TARGET||thread).appendChild(d);
+  d.addEventListener('toggle',function(){
+    if(!d.open)return;
+    if(window.renderMathIn)window.renderMathIn(d);
+    if(window.renderMermaidIn)window.renderMermaidIn(d,8);
+  });
+  return d;
+}
+function vlmResultCard(path,text,opt){
+  return attachVlmCard(text,{path:path,last:LAST_USER_EL,...(opt||{})});
+}
+function vlmFailCard(path,msg,opt){
+  return attachVlmCard(String(msg||'原因未知').slice(0,600),
+                       {path:path,fail:true,last:LAST_USER_EL,...(opt||{})});
+}
+async function pollVlmResult(path,tries){
+  tries=tries||0;
+  if(!SID||tries>80)return;                 // 80 × 1.5s = 120s 上限
+  let j={};
+  try{j=await (await fetch('/vlm/result/'+SID+'?path='+encodeURIComponent(path))).json();}catch(e){}
+  if(j.state==='ok'){vlmResultCard(path,j.text||'',{started_at:j.started_at,finished_at:j.finished_at,ms:j.ms});toast('VLM 解析完成');return;}
+  if(j.state==='error'){vlmFailCard(path,j.text,{started_at:j.started_at,finished_at:j.finished_at,ms:j.ms});return;}
+  if(j.state==='deleted')return;
+  setTimeout(()=>pollVlmResult(path,tries+1),1500);
+}
+async function reparseVlm(path){
+  if(!SID){toast('请先打开会话','err');return;}
+  toast('正在调用 vision 重新解析…');
+  let r,j={};
+  try{r=await fetch('/vlm/parse/'+SID,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({path,mode:'auto',force:true})});j=await r.json();}
+  catch(e){toast('VLM 解析失败：'+e,'err');return;}
+  if(!r.ok){toast('VLM 解析失败：'+(j.detail||JSON.stringify(j)),'err');return;}
+  const m=j.meta||{};
+  vlmResultCard(path,j.text||'',{started_at:m.started_at,finished_at:m.finished_at,ms:m.ms});
+  toast('VLM 解析完成');
+}
+function uploadNote(path,size,vlmText,vlmErr){
+  // 上传 onchange 与 SSE 的 file_uploaded 事件都会调到这里，按 path 去重
+  let dup=null;
+  thread.querySelectorAll('.note[data-upload]').forEach(function(x){
+    if(x.getAttribute('data-upload')===String(path))dup=x;
+  });
+  if(dup&&!vlmText&&!vlmErr)return dup;
+  const n=el(`<div class="note" data-upload="${esc(String(path))}">已上传 <a href="/files/${encodeURI(path)}?sid=${encodeURIComponent(SID||'')}" target="_blank">${esc(path)}</a> (${size||0} B) <button class="tiny" style="padding:0 5px;margin-left:6px">删除</button></div>`,thread);
   n.querySelector('button').onclick=()=>delUpload(path,n);
-  return n;
+  // 上传只落盘。等用户提交指令后，Agent 调 vision 工具，结果以折叠卡挂在本轮输入下方。
+  if(vlmText&&vlmText!=='pending')vlmResultCard(path,vlmText);
+  scroll();return n;
 }
 
 function applyTheme(t){
@@ -587,10 +870,20 @@ function applyTheme(t){
 }
 applyTheme(document.documentElement.dataset.theme||'light');
 $('#btnTheme').onclick=()=>applyTheme(document.documentElement.dataset.theme==='light'?'dark':'light');
+// 移动端没有 Shift 键：去掉快捷键说明；PC 保留。窗口宽度变化时同步。
+function syncInputPlaceholder(){
+  const ta=$('#input');if(!ta)return;
+  const mob=typeof window!=='undefined'&&window.matchMedia&&
+            window.matchMedia('(max-width:760px)').matches;
+  ta.placeholder=mob?'给 Agent 派个活…':'给 Agent 派个活…（Shift+Enter 发送，Enter 换行）';
+}
+syncInputPlaceholder();
+if(window.addEventListener)window.addEventListener('resize',syncInputPlaceholder);
 
 function truncateTitle(t){
   const a=Array.from(String(t||''));
-  return a.length>15?a.slice(0,15).join('')+'…':String(t||'');
+  // 20 字；再长交给 .sitem span 的 ellipsis，右侧 3 个 hover 按钮 flex-shrink:0 不会被挤走
+  return a.length>20?a.slice(0,20).join('')+'…':String(t||'');
 }
 function pad(n){return String(n).padStart(2,'0');}
 function fmtTime(ts){
@@ -616,15 +909,90 @@ function inlineMd(s){
               '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
   return s;
 }
+// ---------------------------------------------------------------- LaTeX：公式保护
+// inlineMd 会把公式里的 _ * \ 当强调语法吃掉，所以先抠出来用控制字符占位，
+// esc() + inlineMd() 之后再原样放回（公式本身仍经 esc，不会有注入风险）。
+const MJ_RE=/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?![0-9\s])[^\n$]+?\$(?!\d))/g;
+function protectMath(s){
+  const parts=[];let out='',last=0,m;MJ_RE.lastIndex=0;
+  while((m=MJ_RE.exec(s))){
+    out+=s.slice(last,m.index)+'\u0001'+parts.length+'\u0002';
+    parts.push(m[0]);last=m.index+m[0].length;
+  }
+  out+=s.slice(last);
+  return {text:out,parts:parts};
+}
+function restoreMath(html,parts){
+  return html.replace(/\u0001(\d+)\u0002/g,(_,n)=>esc(parts[Number(n)]||''));
+}
+function mathMd(raw){
+  const p=protectMath(String(raw??''));
+  return restoreMath(inlineMd(esc(p.text)),p.parts);
+}
+// ---------------------------------------------------------------- LaTeX：懒加载 + 定向排版
+// 2.1MB 的运行时只在页面真的出现公式时才插 <script>：普通对话完全不加载，
+// 首屏解析/排版开销归零，也不与首 token 抢主线程。
+var _mjLoading=null;
+function hasTeX(s){
+  s=String(s||'');
+  return s.indexOf('$')>=0 || s.indexOf('\\(')>=0 || s.indexOf('\\[')>=0;
+}
+function ensureMathJax(){
+  const M=window.MathJax;
+  if(M&&M.typesetPromise)return Promise.resolve();
+  if(_mjLoading)return _mjLoading;
+  _mjLoading=new Promise(function(resolve,reject){
+    const sc=document.createElement('script');
+    sc.src='static/mathjax-3.2.2-tex-svg.js';
+    sc.onload=function(){resolve();};
+    sc.onerror=function(){reject(new Error('MathJax 本地运行时加载失败'));};
+    document.head.appendChild(sc);
+  });
+  return _mjLoading;
+}
+var _mathTimer=null,_mathPending=[];
+window.renderMathIn=function(root){
+  root=root||document.body;
+  if(!hasTeX(root.textContent||root.innerHTML||''))return;   // 无公式不加载、不排版
+  if(_mathPending.indexOf(root)<0)_mathPending.push(root);
+  clearTimeout(_mathTimer);
+  _mathTimer=setTimeout(function(){
+    const nodes=_mathPending.slice();_mathPending=[];
+    ensureMathJax().then(function(){
+      const M=window.MathJax;
+      const ready=(M&&M.startup&&M.startup.promise)?M.startup.promise:Promise.resolve();
+      return ready.then(function(){return M.typesetPromise(nodes);});
+    }).catch(function(e){console.warn('MathJax',e);});   // 保留原始 TeX，不白屏
+  },120);
+};
+
+// 流式回答节流：delta 期间只重建文本，不排版；静默 600ms 或本轮结束才排一次。
+// 避免每次 delta 都把 MathJax 已排版的 <mjx-container> 冲掉重排（上一版「卡卡的」主因）。
+var _idleTimer=null,_idleNodes=[];
+function scheduleStreamIdle(node){
+  if(_idleNodes.indexOf(node)<0)_idleNodes.push(node);
+  clearTimeout(_idleTimer);
+  _idleTimer=setTimeout(flushStreamIdle,600);
+}
+function flushStreamIdle(){
+  clearTimeout(_idleTimer);_idleTimer=null;
+  const ns=_idleNodes.slice();_idleNodes=[];
+  ns.forEach(function(n){
+    if(!n.isConnected)return;
+    if(window.renderMermaidIn)window.renderMermaidIn(n);   // 只扫这一块，不全 document
+    if(window.renderMathIn)window.renderMathIn(n);
+  });
+}
+
 function markdown(src){
   const lines=String(src??'').split('\n'), out=[];
   let i=0, para=[], list=null, table=null, m;
-  const flushPara=()=>{if(para.length){out.push('<p>'+inlineMd(esc(para.join('\n'))).replace(/\n/g,'<br>')+'</p>');para=[];}};
+  const flushPara=()=>{if(para.length){out.push('<p>'+mathMd(para.join('\n')).replace(/\n/g,'<br>')+'</p>');para=[];}};
   const flushList=()=>{if(list){out.push(`</${list}>`);list=null;}};
   const flushTable=()=>{
     if(!table)return;
-    let h='<table><thead><tr>'+table.head.map(c=>`<th>${inlineMd(esc(c))}</th>`).join('')+'</tr></thead><tbody>';
-    for(const r of table.rows)h+='<tr>'+r.map(c=>`<td>${inlineMd(esc(c))}</td>`).join('')+'</tr>';
+    let h='<table><thead><tr>'+table.head.map(c=>`<th>${mathMd(c)}</th>`).join('')+'</tr></thead><tbody>';
+    for(const r of table.rows)h+='<tr>'+r.map(c=>`<td>${mathMd(c)}</td>`).join('')+'</tr>';
     out.push(h+'</tbody></table>');table=null;
   };
   const flushAll=()=>{flushPara();flushList();flushTable();};
@@ -655,13 +1023,13 @@ function markdown(src){
     }
     if((m=ln.match(/^(#{1,6})\s+(.*)$/))){
       flushAll();const lv=m[1].length;
-      out.push(`<h${lv}>${inlineMd(esc(m[2]))}</h${lv}>`);i++;continue;
+      out.push(`<h${lv}>${mathMd(m[2])}</h${lv}>`);i++;continue;
     }
     if(/^\s*(---+|\*\*\*+|___+)\s*$/.test(ln)){flushAll();out.push('<hr>');i++;continue;}
     if((m=ln.match(/^\s*[-*+]\s+(.*)$/))){
       flushPara();flushTable();
       if(list!=='ul'){flushList();out.push('<ul>');list='ul';}
-      out.push('<li>'+inlineMd(esc(m[1]))+'</li>');i++;continue;
+      out.push('<li>'+mathMd(m[1])+'</li>');i++;continue;
     }
     if((m=ln.match(/^\s*\d+[.)]\s+(.*)$/))){
       flushPara();flushTable();
@@ -669,7 +1037,7 @@ function markdown(src){
       out.push('<li>'+inlineMd(esc(m[1]))+'</li>');i++;continue;
     }
     if((m=ln.match(/^\s*>\s?(.*)$/))){
-      flushAll();out.push('<blockquote>'+inlineMd(esc(m[1]))+'</blockquote>');i++;continue;
+      flushAll();out.push('<blockquote>'+mathMd(m[1])+'</blockquote>');i++;continue;
     }
     if(!ln.trim()){flushAll();i++;continue;}
     para.push(ln);i++;
@@ -684,9 +1052,13 @@ function mermaidFallback(box,msg){
   if(msg){var e=document.createElement('div');e.className='mermaid-err';e.textContent=msg;box.appendChild(e);}
   var pre=document.createElement('pre');pre.textContent=src;box.appendChild(pre);
 }
-// 图块自适应：默认把整张图等比缩到块宽（只缩不放），水平居中，
-// 让人先一眼看清全局；点击仍进全屏看原始尺寸 + 滚轮缩放。
+// 图块自适应：默认把整张图等比缩到块宽（只缩不放），水平居中。
+// 极宽图（如 viewBox 3026x372 的 8:1）不硬压到块宽，否则字会被缩到 4px 看着像空白：
+// 给一个最小缩放比例，超出部分交给容器已有的 overflow:auto 横向滚动 / 点击全屏。
 var MM_FIT_MAX=1;              // 放大上限：1=不放大（小图保持原始大小居中）
+var MM_ASPECT_LIMIT=3.5;       // 宽高比超过这个数就按「宽图」处理
+var MM_MIN_SCALE=0.45;         // 宽图最小缩放，宁可横向滚动也不把字压没
+var MM_TIMEOUT=5000;           // 单张图渲染超时（ms），超时回退源码，不再无限等
 function mmNatural(svg){
   var vb=(svg.getAttribute('viewBox')||'').split(/[\s,]+/).map(Number);
   if(vb.length===4&&vb[2]>0&&vb[3]>0)return {w:vb[2],h:vb[3]};
@@ -699,21 +1071,78 @@ function mmFit(box){
   if(!svg)return;
   var nat=mmNatural(svg);
   if(!nat)return;
-  box.dataset.mmW=String(box.clientWidth);        // 记住量过的宽度，避免高度变化触发回环
   var cs=getComputedStyle(box);
   var avail=box.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0);
-  if(!(avail>0))return;
+  // details 刚展开时同帧布局还没完成，宽度可能是 0 或旧值：等一帧再量，别算垃圾比例
+  if(!(avail>0)){requestAnimationFrame(function(){mmFit(box);});return;}
+  box.dataset.mmW=String(box.clientWidth);        // 记住量过的宽度，避免高度变化触发回环
+  var aspect=nat.w/nat.h;
   var s=Math.max(.05,Math.min(avail/nat.w,MM_FIT_MAX));
+  if(aspect>MM_ASPECT_LIMIT)s=Math.max(s,MM_MIN_SCALE);
   var w=Math.round(nat.w*s),h=Math.round(nat.h*s);
   svg.setAttribute('width',w);svg.setAttribute('height',h);
   svg.style.width=w+'px';svg.style.height=h+'px';svg.style.maxWidth='none';
   box.setAttribute('data-fit','1');
-  if(!box.title)box.title='点击全屏查看';
+  if(aspect>MM_ASPECT_LIMIT){
+    box.setAttribute('data-wide','1');
+    box.title='图较宽，可横向滚动或点击全屏查看';
+  }else if(!box.title)box.title='点击全屏查看';
 }
 function mmFitLater(box){
   mmFit(box);
   requestAnimationFrame(function(){mmFit(box);});  // 渲染完当帧字体/布局未必就绪，下一帧再量一次
   if(window._mmRO){try{window._mmRO.observe(box);}catch(e){}}
+}
+var _mmQueue=[],_mmBusy=false,_mmRoot=null,_mmMax=0;
+// 单张图：一张画完、量完再画下一张。mermaid 并发 run 会在 body 上插临时测量节点，
+// 多张同时跑会互相污染尺寸（这正是 7 张图里出现串位、覆盖、压扁的根因）。
+function mmRenderOne(box){
+  return new Promise(function(resolve){
+    var src=(box.getAttribute('data-src')||'').trim();
+    if(!src||box.getAttribute('data-done')){if(!box.getAttribute('data-done'))box.setAttribute('data-done','err');resolve();return;}
+    box.setAttribute('data-busy','1');
+    var mm=window.mermaid||globalThis.mermaid;
+    if(!mm){
+      mermaidFallback(box,'');box.removeAttribute('data-busy');
+      box.setAttribute('data-done','err');resolve();return;
+    }
+    box.innerHTML='';
+    var host=document.createElement('div');host.className='mermaid';
+    host.textContent=src;                       // 原文直喂 mermaid，绝不经过 innerHTML
+    box.appendChild(host);
+    var settled=false;
+    function done(err){
+      if(settled)return;settled=true;clearTimeout(timer);
+      box.removeAttribute('data-busy');
+      if(err){mermaidFallback(box,'Mermaid 渲染失败：'+String(err));box.setAttribute('data-done','err');}
+      else{box.setAttribute('data-done','1');mmFitLater(box);}
+      resolve();
+    }
+    var timer=setTimeout(function(){done('渲染超时（'+MM_TIMEOUT+'ms），已回退源码');},MM_TIMEOUT);
+    try{
+      Promise.resolve(mm.run({nodes:[host]})).then(function(){done(null);})
+        .catch(function(e){done(e&&e.message||e);});
+    }catch(e){done(e&&e.message||e);}
+  });
+}
+function mmDrain(){
+  if(_mmBusy)return;
+  var box=_mmQueue.shift();
+  if(!box){
+    // 队列空了：若本轮是分批渲染（归档卡 max>0），还有没画的图就自动续画一批，
+    // 不再出现「超过 8 张就永久空白」。
+    if(_mmMax&&_mmRoot){
+      var rest=0;
+      _mmRoot.querySelectorAll('.mermaid-block:not([data-done]):not([data-busy])').forEach(function(b){
+        if(!b.closest('details:not([open])'))rest++;
+      });
+      if(rest){mmRenderIn(_mmRoot,_mmMax);}
+      else{_mmRoot=null;_mmMax=0;}
+    }
+    return;
+  }
+  _mmBusy=true;
+  mmRenderOne(box).then(function(){_mmBusy=false;mmDrain();});
 }
 // 窗口变宽变窄、侧栏展开收起、切到移动端布局，都要重算；只有宽度变了才做
 if(window.ResizeObserver)window._mmRO=new ResizeObserver(function(es){
@@ -738,35 +1167,29 @@ function mmInitTheme(mm){
     class:{useMaxWidth:false},state:{useMaxWidth:false},er:{useMaxWidth:false}});}catch(e){}
   return true;                                  // 主题变了：data-done 已清空，调用方重取一次
 }
-// 定向渲染：只画 root 下、且不在「已收起的 details」里的图；max 限制本批数量
+// 定向渲染：只画 root 下、且不在「已收起的 details」里的图；max 是每批上限（会续画）
 function mmRenderIn(root,max){
   root=root||document;
+  var mm=window.mermaid||globalThis.mermaid;
+  if(!mm){
+    root.querySelectorAll('.mermaid-block:not([data-done])').forEach(function(b){
+      mermaidFallback(b,'');b.setAttribute('data-done','err');
+    });
+    return 0;
+  }
+  if(mmInitTheme(mm)){                            // 主题切换后整块重建，重取一批
+    _mmQueue.length=0;_mmBusy=false;
+  }
   var boxes=[];
-  root.querySelectorAll('.mermaid-block:not([data-done])').forEach(function(b){
+  root.querySelectorAll('.mermaid-block:not([data-done]):not([data-busy])').forEach(function(b){
     if(boxes.length>=(max||Infinity))return;
     if(b.closest('details:not([open])'))return;  // 折叠卡里的图，等展开再画
     boxes.push(b);
   });
-  if(!boxes.length)return 0;
-  var mm=window.mermaid||globalThis.mermaid;
-  if(!mm){boxes.forEach(function(b){mermaidFallback(b,'');});return boxes.length;}
-  if(mmInitTheme(mm))return mmRenderIn(root,max);  // 主题切换后整块重建，重取
-  boxes.forEach(function(box){
-    var src=(box.getAttribute('data-src')||'').trim();
-    if(!src)return;
-    box.setAttribute('data-done','1');
-    box.innerHTML='';
-    var host=document.createElement('div');host.className='mermaid';
-    host.textContent=src;                       // 原文直喂 mermaid，绝不经过 innerHTML
-    box.appendChild(host);
-    function fail(msg){mermaidFallback(box,'Mermaid 渲染失败：'+String(msg||''));}
-    var p;
-    try{p=mm.run({nodes:[host]});}
-    catch(e){fail(e&&e.message||e);return;}
-    // 渲染成功后按块宽等比缩放并居中；失败则回退成源码 + 红字
-    Promise.resolve(p).then(function(){mmFitLater(box);})
-      .catch(function(e){fail(e&&e.message||e);});
-  });
+  if(!boxes.length){mmDrain();return 0;}
+  if(max){_mmRoot=root;_mmMax=max;}               // 记录分批上下文，队列空时自动续画
+  boxes.forEach(function(b){if(_mmQueue.indexOf(b)<0)_mmQueue.push(b);});
+  mmDrain();                                      // 串行，_mmBusy 防防抖重复进场
   return boxes.length;
 }
 window.renderMermaidIn=mmRenderIn;
@@ -868,14 +1291,25 @@ function setBody(node,text,asMd){
   if(!asMd){node.textContent=text;return;}
   if(node._raf)return;                    // 流式 delta 合并到一帧，避免逐字重排
   node._raf=requestAnimationFrame(()=>{node._raf=null;node.innerHTML=markdown(node._raw||'');
-    if(window.renderMermaid)window.renderMermaid();   // 复用同一帧，250ms 防抖吸收流式 delta
+    scheduleStreamIdle(node);   // 静默 600ms 或本轮结束才排版，流式期间零 MathJax 开销
     scroll();});
 }
 function bubble(role,text,ts){
   resetAnswer();
+  const raw=String(text??'');
+  const isVlm=raw.startsWith('[VLM 附件解析]')||raw.startsWith('[VLM 附件解析失败]');
+  if(isVlm){
+    const fail=raw.startsWith('[VLM 附件解析失败]');
+    const body=raw.replace(/^\[VLM 附件解析(?:失败)?\]\s*/,'');
+    const nm=(body.match(/^([^\n]+)/)||[])[1]||'附件';
+    // 解析卡属于用户这一轮：挂到「我」的气泡下面，不再铺成一条左对齐的大消息
+    return attachVlmCard(body,{path:nm,fail:fail,last:LAST_USER_EL,ts:ts});
+  }
   const who=role==='user'?'我':'Agent', t=fmtTime(ts);
   const n=el(`<div class="msg ${role}"><div class="who"><span>${who}</span>${t?`<time>${t}</time>`:''}</div><div class="body${role==='assistant'?' md':''}"></div></div>`);
-  setBody(n.querySelector('.body'),text,role==='assistant');
+  n.dataset.ts=String(ts||'');
+  if(role==='user')LAST_USER_EL=n;
+  setBody(n.querySelector('.body'),raw,role==='assistant');
   scroll();return n;
 }
 
@@ -929,6 +1363,7 @@ function card(title,body,cls='',chip='',diff=false,extra=''){
 
 const VIEW_ICON={terminal:'⌘',diff:'±',search:'⌕',files:'▤',text:'¶',error:'!'};
 function render(kind,p){
+  if(STREAM_OWNER && STREAM_OWNER!==SID)return;   // 已切到别的会话/新会话，旧轮事件一律丢弃
   if(p.__seq&&p.__seq<=lastSeq)return;   // 入库事件 seq 严格单调：补发 / 重连重放直接丢弃
   lastSeq=Math.max(lastSeq,p.__seq||0);
   CUR_TS=p.ts||0;
@@ -955,6 +1390,7 @@ function render(kind,p){
        setBody(b,cur+p.text,true);scroll();}
       break;
     case 'answer_full':
+      flushStreamIdle();
       // 实时与断线补发都走这里：覆盖而非追加。else 分支必须登记 answerEl，
       // 否则紧接着的 delta 会再建一个气泡（刷新前出现两行相同文字的真因）。
       if(!answerEl)answerEl=bubble('assistant',p.text,CUR_TS);
@@ -1035,17 +1471,24 @@ function render(kind,p){
     // archive 只写库供 /history 折叠展示，不进会话流
     case 'archive': break;
     case 'audit': break;
-    case 'file_uploaded': uploadNote(p.path,p.size);renderSessionFiles();break;
+    case 'vision_result':
+      attachVlmCard(p.text||'',{path:p.path,last:LAST_USER_EL,
+                                truncated:!!p.truncated,ts:p.ts,
+                                started_at:p.started_at,finished_at:p.finished_at,ms:p.ms});break;
+    case 'artifact': setFilesCollapsed(false);renderSessionFiles();break;
+case 'file_uploaded': uploadNote(p.path,p.size);renderSessionFiles();break;
     case 'session_title':
       refreshSessions();break;   // 左侧列表即反馈，不在会话流里插说明文字
     case 'error': if(PROC)PROC.open=true;card('错误',p.message,'err');setStatus('出错：'+p.message);break;
     case 'done':
+      flushStreamIdle();
+      if(window.renderMathIn)window.renderMathIn(thread);   // 收尾统一排版历史公式
       closeProc();                        // 最终回答给出后，把中间过程整体收起
       resetAnswer();streaming=false;$('#send').disabled=false;$('#btnStop').disabled=true;
       setStatus(`本轮 ${p.status} · ${p.steps} 步 · ${p.in_tokens+p.out_tokens} tok`);
       setTok(p.in_tokens+p.out_tokens,0);
       CURRENT_RUN=p.run_id;
-      refreshSessions();
+      refreshSessions();renderSessionFiles();   // 轮次结束兜底：bash/write_file 的产物也刷新
       break;
   }
 }
@@ -1178,8 +1621,13 @@ function buildArchiveCard(a){
   d.appendChild(box);
   // 关键：折叠时不渲染图。display:none 里量不到宽，部分图会测量失败并回退成红框。
   d.addEventListener('toggle',()=>{
-    if(!d.open||!window.renderMermaidIn)return;
-    window.renderMermaidIn(box,ARCH_RENDER_MAX);   // 超过上限的，下次展开继续画
+    if(!d.open)return;
+    // 展开同帧布局还没完成，clientWidth 可能是 0：等两帧再量宽、再渲染
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(!d.open)return;
+      if(window.renderMermaidIn)window.renderMermaidIn(box,ARCH_RENDER_MAX);
+      if(window.renderMathIn)window.renderMathIn(box);
+    }));
   });
   return d;
 }
@@ -1259,7 +1707,14 @@ function openSession(sid){
       };
       real.forEach((m,idx)=>{
         CUR_TS=m.ts||0;
-        if(m.role==='user'){flushApprovals(m.ts||0);closeProc();bubble('user',m.content||'',m.ts);}
+        if(m.role==='user'){
+          flushApprovals(m.ts||0);closeProc();bubble('user',m.content||'',m.ts);
+          (j.vision_results||[]).forEach(function(v){
+            if(v.user_ts&&Math.abs(Number(v.user_ts)-(m.ts||0))<1.5)
+              attachVlmCard(v.text||'',{path:v.path,last:LAST_USER_EL,truncated:!!v.truncated,
+                ts:v.ts,started_at:v.started_at,finished_at:v.finished_at,ms:v.ms});
+          });
+        }
         else if(m.role==='assistant'){
           flushApprovals((m.ts||0)+2);       // 审批发生在工具调用之前 -> 本轮盒内最前
           if(m.reasoning_content){
@@ -1279,6 +1734,7 @@ function openSession(sid){
       closeProc();
       CUR_TS=0;
       thread.replaceChildren(frag);
+      if(window.renderMathIn)window.renderMathIn(thread);   // 历史回答里的公式
     } finally {RENDER_TARGET=prev;}
     if(j.usage)setTok(j.usage.total_tokens,j.usage.cost);
     setStatus(j.messages.length?`已恢复会话（${j.messages.length} 条消息）`:'新会话');
@@ -1312,36 +1768,76 @@ function parseSSE(buf,onEvent){
   return buf;
 }
 
-async function readStream(res,onDone){
+async function readStream(res,onDone,ownerSid){
   const reader=res.body.getReader(),dec=new TextDecoder();
-  let buf='',gotDone=false;
+  let buf='',gotDone=false,lastAt=Date.now(),timer=null;
+  // 地铁/隧道里连接常「半死不活」：45s 没收到任何字节就主动断开，交给上层重连。
+  // 服务端有 keepalive，正常流不会被误判。
+  timer=setInterval(function(){
+    if(Date.now()-lastAt>45000){try{reader.cancel();}catch(e){}}
+  },5000);
   try{
     while(true){
       const {value,done}=await reader.read();
       if(done)break;
+      lastAt=Date.now();
       buf+=dec.decode(value,{stream:true});
       buf=parseSSE(buf,(k,p)=>{
-        try{render(k,p);}catch(e){console.warn('SSE 渲染异常',k,e);}  // 单帧失败不中断流、不触发重连
+        if(ownerSid&&ownerSid!==SID)return;                     // 会话已切走，整条旧流丢弃
+        try{render(k,p);}catch(e){console.warn('SSE 渲染异常',k,e);}  // 单帧失败不中断流
         if(k==='done')gotDone=true;
       });
     }
-  }catch(e){card('连接中断',String(e),'warn');}
+  }catch(e){if(!ownerSid||ownerSid===SID)setStatus('网络中断，正在重连…');}   // 切会话后不打扰新页面
+  finally{clearInterval(timer);}
   return gotDone;
 }
 
 async function attach(runId,since){
+  const ownerSid=SID;STREAM_OWNER=ownerSid;
   streaming=true;$('#send').disabled=false;$('#btnStop').disabled=false;
-  const res=await fetch(`/stream/${runId}?since=${since}`);
-  if(!res.ok){card('续看失败',await res.text(),'err');streaming=false;return;}
-  const ok=await readStream(res);
+  streamAbort=new AbortController();
+  let res;
+  try{res=await fetch(`/stream/${runId}?since=${since}`,{signal:streamAbort.signal});}
+  catch(e){streaming=false;$('#btnStop').disabled=true;return false;}
+  if(!res.ok){streaming=false;$('#btnStop').disabled=true;return false;}
+  const ok=await readStream(res,undefined,ownerSid);
   streaming=false;$('#btnStop').disabled=true;
-  if(!ok){
-    const st=await (await fetch('/status/'+SID)).json();
-    if(st.running&&st.run_id){setStatus('连接中断，已自动重连…');return attach(st.run_id,lastSeq);}
-    setStatus('连接中断，可继续发消息');
-  }
+  return ok;
 }
 
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function waitOnline(){
+  return new Promise(function(resolve){
+    if(navigator.onLine){resolve();return;}
+    const f=function(){window.removeEventListener('online',f);resolve();};
+    window.addEventListener('online',f);
+  });
+}
+
+// 断线续传：指数退避（0.6/1/1.5/2.5/4/6/8/8s），离线时挂起等 online，
+// 每次用 /status 确认 run 还在、按 lastSeq 补发，不再「一次重连失败就放弃」。
+async function resumeWithRetry(runId){
+  const ownerSid=SID;
+  let tries=0;
+  while(tries<8){
+    if(ownerSid!==SID)return false;                 // 已经切到别的会话，别再续旧轮
+    tries++;
+    const delay=Math.min(8000,Math.round(600*Math.pow(1.6,tries-1)));
+    setStatus(`网络中断，${(delay/1000).toFixed(1)}s 后重连（${tries}/8）…`);
+    await sleep(delay);
+    if(!navigator.onLine){setStatus('网络已断开，等待恢复…');await waitOnline();tries--;continue;}
+    let st={};
+    try{st=await (await fetch('/status/'+SID)).json();}catch(e){continue;}
+    if(!st.running||!st.run_id){setStatus('连接已恢复，可继续发消息');return false;}
+    const ok=await attach(st.run_id,lastSeq);
+    if(ok){setStatus('已重连并收完本轮');return true;}
+  }
+  setStatus('网络仍未恢复，可稍后继续发消息（历史不会丢）');
+  return false;
+}
+window.addEventListener('offline',function(){setStatus('网络已断开，等待恢复…');});
+window.addEventListener('online',function(){if(streaming)setStatus('网络已恢复，正在重连…');});
 async function ensureSession(){
   if(SID)return true;
   const r=await fetch('/sessions',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -1356,30 +1852,35 @@ async function ensureSession(){
 async function send(){
   const text=$('#input').value.trim();
   if(!text)return;
+  STREAM_OWNER=SID;
   await openInFlight;                       // 等历史渲染完成，避免新输入被旧消息挤到上面
   if(!await ensureSession())return;
   showWelcome(false);                       // 真正提交问题之后，Logo / 名称 / 欢迎语一起消失（与 ensureSession 幂等）
   const st=await (await fetch('/status/'+SID)).json();
-  if(st.running){setStatus('该会话仍在运行，已切换到续看');return attach(st.run_id,lastSeq);}
+  if(st.running){setStatus('该会话仍在运行，已切换到续看');
+    if(!await attach(st.run_id,lastSeq))await resumeWithRetry(st.run_id);return;}
   $('#input').value='';bubble('user',text,Date.now()/1000);
   IDEM=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random());
   streaming=true;$('#btnStop').disabled=false;setStatus('运行中…');
   let res;
   try{
+    streamAbort=new AbortController();
     res=await fetch('/chat/'+SID,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':IDEM},
-      body:JSON.stringify({message:text})});
-  }catch(e){card('连接错误',String(e),'err');streaming=false;$('#btnStop').disabled=true;return;}
+      body:JSON.stringify({message:text}),signal:streamAbort.signal});
+  }catch(e){setStatus('网络异常，正在重连…');streaming=false;$('#btnStop').disabled=true;
+    await resumeWithRetry(null);return;}
   if(res.status===409){
     const j=await res.json();setStatus('已有运行中的轮次，正在续看…');
-    return attach(j.run_id,lastSeq);
+    if(!await attach(j.run_id,lastSeq))await resumeWithRetry(j.run_id);return;
   }
   if(!res.ok){card('错误',await res.text(),'err');streaming=false;$('#btnStop').disabled=true;return;}
-  const ok=await readStream(res);
+  const ok=await readStream(res,undefined,STREAM_OWNER);
   streaming=false;$('#btnStop').disabled=true;
   if(!ok){
-    const s=await (await fetch('/status/'+SID)).json();
-    if(s.running&&s.run_id){setStatus('连接中断，已自动重连…');return attach(s.run_id,lastSeq);}
-    setStatus('连接中断，可继续发消息');
+    let s={};
+    try{s=await (await fetch('/status/'+SID)).json();}catch(e){}
+    if(s.running&&s.run_id){return resumeWithRetry(s.run_id);}
+    setStatus('连接中断，可继续发消息（历史不会丢）');
   }
 }
 
@@ -1393,12 +1894,16 @@ $('#overlay').onclick=e=>{if(e.target===$('#overlay'))closeDrawer();};
 
 const GROUPS={
   '会话':['AUTO_TITLE','AUTO_TITLE_TIMEOUT'],
-  '模型':['DS_MODEL','DS_BASE_URL','THINKING','REASONING_EFFORT','SUMMARIZE_MODEL'],
+  '模型':['DS_MODEL','DS_BASE_URL','THINKING','REASONING_EFFORT','SUMMARIZE_MODEL',
+          'VLM_BASE_URL','VLM_MODEL','VLM_TIMEOUT','VLM_MAX_MB','VLM_PROMPT',
+          'VLM_MAX_SIDE','VLM_PDF_MAX_PAGES','VLM_CACHE','VLM_RETRY_MAX','VLM_PDF_TEXT_FIRST'],
   '上下文与压缩':['CTX_BUDGET','KEEP_RECENT','MAX_STEPS','COMPACT_MODE','COMPACT_USE_REAL_TOKENS','SUMMARIZE_MAX_INPUT','ARCHIVE_MAX_CHARS','ARCHIVE_HARD_MAX_CHARS','ARCHIVE_REASONING_CHARS'],
   '工具与并发':['MAX_OBS_CHARS','BASH_DEFAULT_TIMEOUT','BASH_MAX_TIMEOUT','MAX_CONCURRENT_TOOLS','MAX_CONCURRENT_TURNS','JOB_MAX','LONG_OUTPUT_CHARS'],
   '搜索':['WEB_SEARCH','SEARCH_BACKEND','SEARCH_BASE_URL','SEARCH_FALLBACK_LOCAL','SEARCH_TIMEOUT'],
   '网络代理':['PROXY_ENABLED','WEB_PROXY'],
   '审批与安全':['APPROVE_TIMEOUT','ALLOW_OUTSIDE_READ','PROJECT_MODE','SANDBOX_MODE','WORKSPACE_AGENTS'],
+  '产出文件':['ARTIFACT_SCAN_DEPTH','ARTIFACT_MAX_FILES','ARTIFACT_MAX_MB'],
+  '数据库':['MYSQL_HOST','MYSQL_PORT','MYSQL_DB','MYSQL_TIMEOUT','MYSQL_MAX_ROWS'],
   '用量与运维':['PRICE_IN_PER_M','PRICE_OUT_PER_M','GIT_AUTO_SNAPSHOT','EVENT_RETENTION_DAYS','BACKUP_KEEP','PORT'],
 };
 const SEARCH_BACKENDS=['auto','ddg','bing','searxng','tavily','bocha','custom','off'];
@@ -1406,6 +1911,11 @@ const REASONING_EFFORTS=['low','medium','high'];
 const LABELS={AUTO_TITLE:'自动生成会话标题',AUTO_TITLE_TIMEOUT:'标题生成超时（秒）',
  DS_MODEL:'模型',DS_BASE_URL:'接口地址',THINKING:'思考模式',REASONING_EFFORT:'推理强度（reasoning_effort）',SUMMARIZE_MODEL:'摘要模型',
  CTX_BUDGET:'上下文预算（估算 token）',KEEP_RECENT:'保留最近条数',MAX_STEPS:'单轮最多步数',COMPACT_MODE:'压缩策略',
+  VLM_BASE_URL:'VLM 接口地址（/v1 或完整 chat/completions）',VLM_MODEL:'VLM 模型名',
+  VLM_TIMEOUT:'VLM 请求超时（秒）',VLM_MAX_MB:'VLM 单文件上限（MB）',
+  VLM_PROMPT:'VLM 解析提示词',
+  VLM_MAX_SIDE:'VLM 图片最长边（0=不缩放）',VLM_PDF_MAX_PAGES:'PDF 最多解析页数',
+  VLM_CACHE:'VLM 结果缓存',VLM_RETRY_MAX:'VLM 失败重试次数',VLM_PDF_TEXT_FIRST:'PDF 文本层优先',
  COMPACT_USE_REAL_TOKENS:'用真实 token 触发压缩',SUMMARIZE_MAX_INPUT:'摘要输入上限',
  ARCHIVE_MAX_CHARS:'归档单条正文上限（字）',ARCHIVE_HARD_MAX_CHARS:'含图的归档硬上限（字）',ARCHIVE_REASONING_CHARS:'归档保留思考过程（0=不保留）',
  MAX_OBS_CHARS:'输出截断',BASH_DEFAULT_TIMEOUT:'bash 默认超时',BASH_MAX_TIMEOUT:'bash 超时上限',
@@ -1416,6 +1926,9 @@ const LABELS={AUTO_TITLE:'自动生成会话标题',AUTO_TITLE_TIMEOUT:'标题�
  WORKSPACE_AGENTS:'读取工作区 AGENTS.md（默认关，模型可写该文件）',
  APPROVE_TIMEOUT:'审批超时（秒）',ALLOW_OUTSIDE_READ:'允许读工作区外',PROJECT_MODE:'项目开发模式（启动限定）',SANDBOX_MODE:'OS 沙箱（启动限定）',
  PRICE_IN_PER_M:'输入单价/百万 token',PRICE_OUT_PER_M:'输出单价/百万 token',GIT_AUTO_SNAPSHOT:'每轮自动 git 快照',
+  ARTIFACT_SCAN_DEPTH:'产出扫描目录深度（0=只列登记过的）',ARTIFACT_MAX_FILES:'产出清单最多列多少项',ARTIFACT_MAX_MB:'产出单文件大小上限（MB）',
+ MYSQL_HOST:'MySQL 地址（IP / 主机名）',MYSQL_PORT:'MySQL 端口',MYSQL_DB:'默认数据库（可留空）',
+  MYSQL_TIMEOUT:'连接/读写超时（秒）',MYSQL_MAX_ROWS:'只读查询最多返回行数',
  EVENT_RETENTION_DAYS:'事件保留天数(0=不清理)',BACKUP_KEEP:'备份保留份数',PORT:'端口（启动限定）'};
 
 async function showConfig(){
@@ -1425,6 +1938,8 @@ async function showConfig(){
   let h='<div class="group"><h3>密钥（只保存在本进程内存，不写磁盘、不回传）</h3>'+
     `<div class="frow"><label>DeepSeek API Key ${cfgCache.has_api_key?'<span class="chip green">已设置</span>':'<span class="chip red">未设置</span>'}</label><input type="password" id="secKey" placeholder="留空表示不修改"></div>`+
     `<div class="frow"><label>搜索服务 API Key ${cfgCache.has_search_key?'<span class="chip green">已设置</span>':''}</label><input type="password" id="secSearch" placeholder="SearXNG / Tavily / 博查 填这里"></div>`+
+     `<div class="frow"><label>VLM API Key ${cfgCache.has_vlm_key?'<span class="chip green">已设置</span>':'<span class="chip red">未设置</span>'} · ${cfgCache.vlm_ready?'<span class="chip green">可用</span>':'<span class="chip">未配全</span>'}</label><input type="password" id="secVlm" placeholder="也可由启动环境变量 VLM_API_KEY 传入"></div>`+
+    `<div class="frow"><label>MySQL 用户名 / 密码 ${cfgCache.has_mysql_user?'<span class="chip green">已设置</span>':'<span class="chip red">未设置</span>'}</label><span class="note">只从启动环境变量 MYSQL_USER / MYSQL_PASSWORD 读取，不落库、不在此输入</span></div>`+
     `<button class="tiny" id="saveSecret">保存密钥</button></div>`;
   for(const [g,keys] of Object.entries(GROUPS)){
     h+=`<div class="group"><h3>${g}</h3>`;
@@ -1447,11 +1962,15 @@ async function showConfig(){
       工作区内（含 /tmp 等系统临时目录）写文件免审批；写工作区之外的系统路径永远强制弹审批卡，且禁止「始终允许」。<br>
       搜索默认 auto：依次快速尝试 DuckDuckGo 与 Bing，都失败会明确报错，不会一直挂着。<br>
       推理强度对应主对话请求里的 reasoning_effort（默认 high），与「思考模式」相互独立；端点若不接受该参数，会自动去掉并重试一次，不影响主流程。<br>
+       VLM（多模态）用 OpenAI 兼容的 /v1/chat/completions：填好接口地址、模型名与 VLM API Key 后，
+       上传图片或 PDF 会自动解析成文字并作为一条「附件解析」消息加入会话，主模型下一轮即可引用；
+       本地文件以 data:…;base64 内嵌下发，服务端无需反连本机，断网/内网环境照常可用。<br>
       单价默认 0（不显示金额），按服务商实际价格自行填写。</div></div>`;
   $('#drawerBody').innerHTML=h;
   $('#saveSecret').onclick=async()=>{
     const body={};if($('#secKey').value)body.api_key=$('#secKey').value;
     if($('#secSearch').value)body.search_api_key=$('#secSearch').value;
+    if($('#secVlm').value)body.vlm_api_key=$('#secVlm').value;
     const r=await fetch('/config/secret',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const msg=r.ok?'密钥已保存到内存':'保存失败';
     await showConfig();                    // 刷新「已设置」标记
@@ -1609,6 +2128,36 @@ async function showSearch(){
 // ---------------------------------------------------------------- 规则页：审批记录复核台（v0.5.12 七列 + 分页）
 let RULE_PAGE=1;
 const RULE_PAGE_SIZE=100;
+// ---------------------------------------------------------------- 工具页（样式同「规则」）
+async function showTools(){
+  openDrawer('工具','rules');
+  const box=$('#drawerBody');
+  box.innerHTML='<div class="note">载入工具详情…</div>';
+  let j;
+  try{j=await (await fetch('/tools')).json();}
+  catch(e){box.innerHTML='<div class="note">读取失败：'+esc(String(e))+'</div>';return;}
+  const ts=j.tools||[];
+  const ms=j.mysql||{}, od=j.office||{};
+  let h='<div class="group"><div class="tlsum">共 '+ts.length+' 个工具 · '+
+    'Office 依赖 '+(Object.values(od).every(Boolean)?'<span class="tlok">齐全</span>':'<span class="tlno">有缺失</span>')+
+    ' · MySQL '+(ms.available?'<span class="tlok">pymysql 已装</span>':'<span class="tlno">缺 pymysql</span>')+
+    (ms.configured?' / 凭据已配置':' / 凭据未配置（仅启动环境变量）')+'</div></div>';
+  h+='<div class="tltable"><div class="tlh"><span>工具</span><span>说明</span><span>参数</span><span>守卫分级</span><span>依赖</span></div>';
+  h+=ts.map(t=>{
+    const ps=(t.params||[]).map(p=>p.name+(p.required?'*':'')).join(', ')||'—';
+    const ptip=(t.params||[]).map(p=>p.name+': '+(p.desc||'')).join('\n');
+    return '<div class="tlr">'+
+      '<span class="tn" data-l="工具">'+esc(t.name)+'</span>'+
+      '<span data-l="说明" title="'+escAttr(t.description)+'">'+esc(t.description)+'</span>'+
+      '<span data-l="参数" title="'+escAttr(ptip)+'">'+esc(ps)+'</span>'+
+      '<span class="tg" data-l="守卫分级">'+esc(t.guard)+'</span>'+
+      '<span data-l="依赖" class="'+(t.available?'tlok':'tlno')+'" title="'+escAttr(t.deps)+'">'+
+        (t.available?'✓ ':'✗ ')+esc(t.deps)+'</span></div>';
+  }).join('');
+  h+='</div><div class="note" style="margin-top:9px">* 表示必填参数。写工作区外、写数据库、回滚等操作仍需审批卡确认；只读工具直接放行。</div>';
+  box.innerHTML=h;
+}
+
 async function showRules(){
   openDrawer('守卫规则','rules');             // v0.5.12：宽度 ×1.35
   $('#drawerBody').innerHTML='<div class="note">载入审批记录…</div>';
@@ -1701,9 +2250,11 @@ async function renderLibrary(kind,select){
     try{content=(await (await fetch('/library/'+kind+'/'+encodeURIComponent(LIBNAME))).json()).content||'';}catch(e){}
   }
   const isSkill=kind==='skills';
+  const cur=items.find(x=>x.name===LIBNAME)||{};
+  const refs=isSkill?(cur.file_list||[]):[];
   const title=isSkill?'技能库':'长期记忆';
   const sub=isSkill
-    ? '每个技能是一个文件夹，至少含 SKILL.md，还可以带 Python / JS 脚本、样式表、参考文档。左侧列的是文件夹名，点开右侧编辑 SKILL.md；点「用这个」把全文带入下一轮消息。'
+    ? '渐进披露三级：L0 每轮只注入索引（名字+一句话）；L1 模型按需调 skill(view) 读 SKILL.md 全文；L2 再按需读 references/*.md。下方「参考文件」可手动预览 L2。'
     : 'user.md 写长期偏好与个人画像，agent.md 写对 Agent 的长期约定。两者每轮自动注入 system prompt，保存后下一轮立刻生效；也可以新建任意 .md 记忆文件。';
   let h=`<div class="pv"><h2>${title}</h2><p class="pvsub">${esc(sub)}</p><div class="libwrap">`+
     `<div class="liblist"><div class="lh"><span>${isSkill?'文件夹':'文件'} · ${items.length}</span><span style="flex:1"></span>`+
@@ -1717,11 +2268,26 @@ async function renderLibrary(kind,select){
     <div class="row">
       <button class="primary" id="libSave">保存</button>
       <button id="libDel">删除当前</button>
-      ${isSkill?'<button id="libUse">用这个</button>':''}
+      
       <span class="note" id="libMsg"></span>
     </div>
+    ${isSkill?`<details class="skillpd"><summary>渐进披露：L0 索引 / L1 全文 / L2 参考文件（${refs.length}）</summary>`+
+      `<div class="skillpdbody">${refs.length?refs.map(f=>`<button class="skillref" data-f="${escAttr(f)}" title="${escAttr(f)}">📄 ${esc(String(f).split('/').pop())}</button>`).join(''):'<span class="note">该技能暂无参考文件</span>'}</div>`+
+      `<pre class="skillrefpre" id="libRef" style="display:none"></pre></details>`:''}
     </div></div></div>`;
   pv.innerHTML=h;
+  if(isSkill){
+    pv.querySelectorAll('.skillref').forEach(b=>{
+      b.onclick=async()=>{
+        const pre=$('#libRef');pre.style.display='block';pre.textContent='载入 '+b.dataset.f+' …';
+        try{
+          const j=await (await fetch('/library/skills/'+encodeURIComponent(LIBNAME)+
+            '?file='+encodeURIComponent(b.dataset.f))).json();
+          pre.textContent=j.content||'(空)';
+        }catch(e){pre.textContent='读取失败：'+String(e);}
+      };
+    });
+  }
   pv.querySelectorAll('.libitem').forEach(it=>{
     it.onclick=e=>{if(e.target.tagName==='B')return;renderLibrary(kind,it.dataset.n);};
     it.querySelector('b').onclick=async e=>{e.stopPropagation();
@@ -1751,12 +2317,6 @@ async function renderLibrary(kind,select){
     if(r.ok){LIBNAME='';renderLibrary(kind);toast('已删除');}else toast('删除失败','err');
   };
   if(isSkill){
-    $('#libUse').onclick=()=>{
-      const t=$('#libText').value.trim();
-      if(!t){toast('内容为空','err');return;}
-      $('#input').value=t+'\n\n【请按以上技能执行，具体任务：】'+$('#input').value.trim();
-      setView('chat');$('#input').focus();toast('技能已带入输入框');
-    };
     $('#libImportBtn').onclick=()=>$('#libZip').click();
     $('#libZip').onchange=async e=>{
       const f=e.target.files&&e.target.files[0];
@@ -1778,6 +2338,7 @@ $('#btnCfg').onclick=showConfig;
 $('#btnAudit').onclick=showAudit;
 $('#btnSearch').onclick=showSearch;
 $('#btnRules').onclick=showRules;
+$('#btnTools').onclick=showTools;
 $('#btnStop').onclick=async()=>{
   if(!CURRENT_RUN)return;
   const r=await fetch('/runs/'+CURRENT_RUN+'/cancel',{method:'POST'});
@@ -1798,7 +2359,7 @@ $('#fileInput').onchange=async e=>{
   let r,j={};
   try{r=await fetch('/upload/'+SID,{method:'POST',body:fd});j=await r.json();}
   catch(err){toast('上传失败：'+err,'err');e.target.value='';return;}
-  if(r.ok){uploadNote(j.path,j.size);renderSessionFiles();toast('已上传 '+String(j.path).split('/').pop());}
+  if(r.ok){uploadNote(j.path,j.size,j.vlm,j.vlm_error);renderSessionFiles();toast('已上传 '+String(j.path).split('/').pop());}
   else toast('上传失败：'+(j.detail||JSON.stringify(j)),'err');
   e.target.value='';
 };
@@ -1812,6 +2373,10 @@ $('#newbtn').onclick=()=>{
   setStatus('新会话：可在下方指定工作目录');
   setWdUi('',false);
   showWelcome(true);
+  if(streamAbort){try{streamAbort.abort();}catch(e){}streamAbort=null;}
+  STREAM_OWNER=null;streaming=false;$('#send').disabled=false;$('#btnStop').disabled=true;
+  LAST_USER_EL=null;clearTimeout(fileTimer);setFilesCollapsed(false);
+  const peek=$('#filePeek');if(peek)peek.remove();
   refreshSessions();renderSessionFiles();
   $('#wdInput').focus();
 };

@@ -1,6 +1,6 @@
 # mojave-harness 架构笔记
 
-应用版本 0.5.14。这份文档是给自己看的：记代码现在长什么样、数据放在哪、改一处会影响什么。对得上的是 `app.py` 和 `harness/` 下的 10 个模块，接口清单和表结构都从源码抄的，改了代码记得回头改这里。
+应用版本 0.6.5。这份文档是给自己看的：记代码现在长什么样、数据放在哪、改一处会影响什么。对得上的是 `app.py` 和 `harness/` 下的 18 个模块（含 `__init__.py`；v0.6.5 新增 `office` / `office_ext` / `mysql_tool` / `skill_tool`），接口清单和表结构都从源码抄的，改了代码记得回头改这里。
 
 运行环境固定：macOS 10.14 Mojave、Python 3.12、单机个人使用、只监听 `127.0.0.1:8765`。不做鉴权，不做多用户。第 1 节含完整后端接口清单，第 3 节是全部表结构和两张数据图。
 
@@ -8,9 +8,9 @@
 
 ## 1. 应用架构
 
-浏览器是单文件 `index.html`，原生 JS 用 `fetch` 发消息、用 `ReadableStream` 读 SSE，没有 Node 也没有构建步骤。后端一个 Python 进程，uvicorn 起 FastAPI，43 个路由都在 `app.py`。一轮对话由 `agent.py` 的 TAO 循环驱动：调模型 → 解析分片 `tool_calls` → 过守卫 → 执行工具 → 观察结果回填 `messages` → 再调模型，直到没有工具调用为止。
+浏览器是单文件 `index.html`，原生 JS 用 `fetch` 发消息、用 `ReadableStream` 读 SSE，没有 Node 也没有构建步骤。后端一个 Python 进程，uvicorn 起 FastAPI，48 个路由都在 `app.py`。一轮对话由 `agent.py` 的 TAO 循环驱动：调模型 → 解析分片 `tool_calls` → 过守卫 → 执行工具 → 观察结果回填 `messages` → 再调模型，直到没有工具调用为止。
 
-### 1.1 后端接口清单（43 个）
+### 1.1 后端接口清单（48 个）
 
 和 `app.py` 的 `@app.<method>("...")` 一一对应，含四个堆叠装饰器共用一个处理函数的 favicon 路由。路径参数：`{sid}` 会话 ID、`{run_id}` 轮次 ID、`{aid}` 审批 ID、`{kind}` 为 `memory` 或 `skills`。全部只走回环地址。
 
@@ -27,7 +27,7 @@
 | `GET` | `/favicon.ico` | `site_icon` | 多尺寸 ICO（16/32/48/64） |
 | `GET` | `/favicon-32.png` | `site_icon` | 32px PNG |
 | `GET` | `/apple-touch-icon.png` | `site_icon` | iOS 触摸图标 |
-| `GET` | `/static/{name}` | `static_asset` | 本地 mermaid 运行时 11.17.2（白名单单文件，纯内网不打 CDN） |
+| `GET` | `/static/{name}` | `static_asset` | 本地 mermaid 11.17.2 与 MathJax 3.2.2 运行时（白名单，纯内网不打 CDN） |
 
 #### 会话与历史（8）
 
@@ -39,7 +39,7 @@
 | `POST` | `/sessions` | `new_session` | 新建会话，可指定工作区内的子目录 |
 | `DELETE` | `/sessions/{sid}` | `remove_session` | 删除会话：10 张表 + 孤儿附件清理（物理删除） |
 | `POST` | `/sessions/{sid}/title` | `rename_session` | 手动重命名；改过之后自动标题不再覆盖 |
-| `GET` | `/history/{sid}` | `history` | 恢复消息（注入项带 `inject` 标记）/ 审批 / `reviews` / `archives` / 用量 / 工作目录 |
+| `GET` | `/history/{sid}` | `history` | 恢复消息（注入项带 `inject` 标记）/ 审批 / `reviews` / `archives` / `vision_results` / 用量 / 工作目录 |
 | `GET` | `/events/{sid}` | `events` | 按 `since` 增量补发 SSE 事件（断线续看） |
 | `GET` | `/status/{sid}` | `status` | 当前是否在运行、最后事件序号 |
 | `GET` | `/export/{sid}` | `export_md` | 导出该会话为 Markdown |
@@ -76,7 +76,7 @@ AI 复核结果**只辅助人工**，不接入守卫判定链、不改审批状�
 | `GET` | `/rules/records` | `rules_records` | 规则页：跨会话审批记录 + 系统判断 + 人工审批 + 复核理由 |
 | `DELETE` | `/rules/{sid}` | `clear_rules` | 清除该会话的「始终允许」放行规则 |
 
-#### 配置（3）
+#### 配置（4）
 
 `/config` 自动落库、重启保留；密钥走单独通道，绝不回传到前端。
 
@@ -85,8 +85,9 @@ AI 复核结果**只辅助人工**，不接入守卫判定链、不改审批状�
 | `GET` | `/config` | `get_config` | 读取可编辑配置（`public_config()` 不含密钥） |
 | `POST` | `/config` | `set_config` | 校验并保存配置，返回逐键结果 |
 | `POST` | `/config/secret` | `set_secret` | 单独设置 `DEEPSEEK_API_KEY` 等密钥 |
+| `GET` | `/tools` | `tool_list` | 工具页：工具说明 / 参数 / 守卫分级 / 依赖状态 |
 
-#### 文件与附件（6）
+#### 文件与附件（9）
 
 上传走扩展名白名单；删除附件 / 删会话都会真删磁盘文件。
 
@@ -94,10 +95,13 @@ AI 复核结果**只辅助人工**，不接入守卫判定链、不改审批状�
 |---|---|---|---|
 | `GET` | `/upload-policy` | `upload_policy` | 前端上传白名单与大小限制 |
 | `POST` | `/upload/{sid}` | `upload` | 上传附件到 `<workdir>/uploads/` |
+| `POST` | `/vlm/parse/{sid}` | `vlm_parse_upload` | 手动重新解析已上传的图片 / PDF（VLM） |
+| `GET` | `/vlm/result/{sid}` | `vlm_result` | 查询自动解析结果（历史链路遗留；新链路结果走 SSE `vision_result`） |
 | `GET` | `/uploads/{sid}` | `list_uploads` | 从事件流重建本会话当前附件清单 |
 | `DELETE` | `/uploads/{sid}` | `delete_upload` | 删除附件（数据库事件 + 磁盘 `unlink()`） |
 | `GET` | `/files/{path:path}` | `download` | 下载工作区内文件；`tools.safe()` 校验路径 |
 | `GET` | `/diffs/{sid}` | `diffs` | 文件变更 diff 列表 |
+| `GET` | `/artifacts/{sid}` | `list_artifacts` | 产出文件清单（登记 + 工作区扫描），返回带前缀的下载 URL |
 
 #### 记忆与技能（6）
 
@@ -141,7 +145,7 @@ AI 复核结果**只辅助人工**，不接入守卫判定链、不改审批状�
   模型名、工作区根、相对工作目录、Shell、运行模式、命令隔离、代理开关、超时/步数/预算。
   开头声明「本快照取代先前的运行时上下文快照」；内容不变不追加，变了才追加一条新的。
   `sid` / `run_id` 每轮都变，刻意排除；绝对路径、祈使句、操作建议一律不放——
-  那会跟 SYSTEM 的「路径一律相对工作区」打架。
+  那会跟 SYSTEM 的「路径一律相对当前会话工作目录」打架。
 - **`AGENTS.md`**：`WORKSPACE_AGENTS` **默认关闭**。开启后从工作区根（以及更具体的会话目录）
   读用户可编辑指令，8K 预算，超预算先丢宽泛文件、再截断最具体那份并写出可见通知。
   它是用户指令，走 system 通道；因为文件在工作区内、模型写工作区免审批，**它不是安全边界**。
@@ -165,7 +169,7 @@ flowchart TB
 
     subgraph PROC["Python 3.12 单进程 · 127.0.0.1:8765"]
         UV["uvicorn --loop asyncio --http h11"]
-        APP["app.py<br/>43 路由 · StreamingResponse"]
+        APP["app.py<br/>48 路由 · StreamingResponse"]
         AG["agent.py<br/>TAO 循环 · 取消 · MAX_STEPS"]
         LM["llm.py<br/>httpx 上游 SSE · 标题 · 摘要"]
         SE["security.py<br/>守卫：引号掩蔽 / heredoc / 白名单 / 路径语义"]
@@ -381,7 +385,7 @@ flowchart LR
 
 13 张表，字段、主键、索引逐张列出。先说几个口径，免得看表时误会：
 
-- SQLite 是动态类型，建表语句里的 `TEXT` / `INTEGER` / `REAL` 就是声明类型，**不写长度，也不强制长度**。真正限制在应用层：观察输出截到 `MAX_OBS_CHARS`、标题左侧显示 15 字截断、上传限 8MB、复核命令截到 4000 字。所以下表「类型/长度」一列填的是声明类型。
+- SQLite 是动态类型，建表语句里的 `TEXT` / `INTEGER` / `REAL` 就是声明类型，**不写长度，也不强制长度**。真正限制在应用层：观察输出截到 `MAX_OBS_CHARS`、标题左侧显示 20 字截断、上传限 8MB、复核命令截到 4000 字。所以下表「类型/长度」一列填的是声明类型。
 - 「主键」列标了的就是主键；SQLite 会自动为主键建索引，所以「索引」列里不再重复写「主键索引」。复合主键 `(sid, seq)` 只有 `sid` 前缀能用上索引。
 - 全库只有一个显式索引：`idx_audit_sid ON audit_log(sid, id DESC)`。
 - 时间字段都是 `REAL`，存 Unix 秒（浮点）；布尔用 `INTEGER 0/1`。
@@ -398,12 +402,12 @@ flowchart LR
 | 字段名称 | 类型/长度 | 主键 | 索引 | 注释 | 说明 |
 |---|---|---|---|---|---|
 | sid | TEXT | 是 | 主键 | 会话 ID | 前端生成，形如 `v512-xxxxxxxx`；删会话时作为所有子表的关联键 |
-| title | TEXT | 否 | 无 | 会话标题 | 第一轮结束后自动取；失败时用首句兜底。左侧显示超 15 字截断加省略号 |
+| title | TEXT | 否 | 无 | 会话标题 | 第一轮结束后自动取；失败时用首句兜底。左侧显示超 20 字截断加省略号 |
 | created_at | REAL | 否 | 无 | 创建时间 | 列表按它倒排、按天分组；重命名不改这个字段，所以顺序不变 |
 | updated_at | REAL | 否 | 无 | 更新时间 | 每轮结束更新 |
 | title_manual | INTEGER | 否 | 无 | 是否手动改过标题 | 默认 0；置 1 后自动标题永久不再覆盖，包括重新请求标题 |
 | auto_titled | INTEGER | 否 | 无 | 是否已生成过自动标题 | 默认 0；成功或走兜底都置位，避免每轮重复发请求 |
-| workdir | TEXT | 否 | 无 | 会话工作目录 | 相对工作区的子目录，空串表示根目录。首条消息后锁定，中途不可改 |
+| workdir | TEXT | 否 | 无 | 会话工作目录 | 相对当前会话工作目录的子目录，空串表示根目录。首条消息后锁定，中途不可改 |
 
 后三列由 `EXTRA_COLUMNS` 补进老库。
 
@@ -430,7 +434,7 @@ flowchart LR
 |---|---|---|---|---|---|
 | sid | TEXT | 是（联合） | 联合主键前缀 | 会话 ID | 与 seq 组成 `(sid, seq)` |
 | seq | INTEGER | 是（联合） | 联合主键 | 事件序号 | 同时是 SSE 的 `id:` 和 `/events?since=` 的补发游标 |
-| kind | TEXT | 否 | 无 | 事件类型 | `answer` / `answer_full` / `thought` / `tool_call` / `observation` / `approval` / `approval_result` / `done` 等。`audit` 只落库不推 SSE；`archive` 是压缩时归档的早期消息，同样只落库、由 `/history` 取回折叠展示，不进实时会话流；前端按角色分块、assistant 走 Markdown，展开时才懒渲染其中的 Mermaid 图 |
+| kind | TEXT | 否 | 无 | 事件类型 | `answer` / `answer_full` / `thought` / `tool_call` / `observation` / `approval` / `approval_result` / `done` 等。`audit` 只落库不推 SSE；`archive` 是压缩时归档的早期消息，同样只落库、由 `/history` 取回折叠展示，不进实时会话流；`vision_result` 是用户下指令后由 `vision` 工具识别附件的结果，实时推 SSE、同时落库供 `/history` 回放，前端渲染成默认折叠的附属卡 |
 | payload | TEXT | 否 | 无 | 事件内容 JSON | 前端按 `\n\n` 切帧后按 kind 分派；`archive` 的 payload 含 `mode / dropped / summary / messages`，单条正文超过 4000 字会掐头去尾 |
 | ts | REAL | 否 | 无 | 事件时间 | 历史恢复按它把审批归到对应轮次 |
 
@@ -504,7 +508,7 @@ flowchart LR
 | job_id | TEXT | 是 | 主键 | 任务 ID | |
 | sid | TEXT | 否 | 无 | 会话 ID | 删会话时清 |
 | command | TEXT | 否 | 无 | 命令 | `npm install`、dev server、watch 之类 |
-| workdir | TEXT | 否 | 无 | 工作目录 | 相对工作区 |
+| workdir | TEXT | 否 | 无 | 工作目录 | 相对当前会话工作目录 |
 | status | TEXT | 否 | 无 | 任务状态 | `running` / `done` / `lost` / `failed`；重启时 running 改 `lost` |
 | pid | INTEGER | 否 | 无 | 进程组 ID | 取消时 `killpg` 用 |
 | started_at | REAL | 否 | 无 | 开始时间 | |
@@ -590,3 +594,76 @@ LICENSE                       # MIT
 守卫是静态分析：引号掩蔽、heredoc 剥离、命令替换体递归、token 白名单，加 `Path.resolve()` 判路径归属。它不是完整 shell parser，也不是 Python AST。写目标藏在运行时变量或 `eval` 拼出来的字符串里，静态证明不了，这类按普通审批处理，不会自动放行。
 
 `safe()` 只约束 Python 侧文件工具。一旦在红色强制卡上点「允许一次」，那条 bash 就以当前用户权限执行——审批是界面层的东西，不是 OS 沙箱。真要隔离，用低权限账户、虚拟机，或者开 `SANDBOX_MODE=seatbelt`。服务端密钥不进子进程环境；AI 复核外发前先本地脱敏，但脱敏覆盖的是常见密钥形态，命令里有不想外发的路径还是手动删掉再点。
+
+---
+
+### v0.6.5 新增模块
+
+`harness/office.py` 负责 docx/pptx/xlsx 的读写与 spec 校验，
+`harness/mysql_tool.py` 负责 MySQL 连接、只读 SQL 分级与结果格式化。
+两者都只依赖 `tools.safe()` 做路径边界校验，不碰守卫判定链；
+守卫分级登记在 `security.guard()` 与 `security.TOOL_POLICY`。
+
+### v0.6.5 同版本修订：技能渐进披露与 Office 排版
+
+- `harness/office.py` 重写 write 路径：docx 平台字体（`w:rFonts` 的 eastAsia/cs）、主题标题与表格、
+  页眉页码；pptx 16:9 主题封面 / 目录 / 卡片要点 / 章节页 / 图表 / 备注（`a:ea` 中文字体）；
+  xlsx 表头冻结与配色。read / inspect 行为不变，旧 spec 兼容。
+- `harness/skill_tool.py`：只读的三级渐进披露工具，路径白名单防穿越，不执行技能包脚本。
+- `harness/office_skill/`：内置技能文档（SKILL.md + references/word|powerpoint|excel.md），
+  由 `library.ensure_office_skill()` 首次启动种入 `skills/`，`.office_seeded` 后不复活、不覆盖。
+- `GET /library/{kind}/{name}?file=references/word.md`：Level 2 参考文件预览，复用既有路由，
+  接口清单条数不变（Mojave 48 / CentOS 51）。
+- `agent.one()` 在工具结果带 `meta.artifact` 时 emit `artifact` SSE 事件；前端 `case 'artifact'`
+  与 `case 'done'` 都会 `renderSessionFiles()`。
+- 工具数 14 → 15；模块数 Mojave 17 / CentOS 20；`SCHEMA_VERSION` 仍为 7。
+
+> 注：本节描述的内置技能包已在「同版本修订（二）」中撤销，以文末那一节为准。
+
+### v0.6.5 同版本修订：遗留项收口
+
+- `harness/office.py` 现同时承担主题排版与 `append`（`ACTIONS = read/inspect/write/append`）；
+  `tools.run_office()` 对 `write` / `append` 都走 `_register_artifact()` 登记产出事件。
+- `harness/db.py::_cleanup_events()` 改为 `DELETE ... AND kind NOT IN (?,?,?)`，
+  保留 `file_uploaded` / `file_deleted` / `artifact` 三类状态型事件。
+- `app.py::list_artifacts()` 的扫描深度 / 条数 / 单文件大小改从
+  `ARTIFACT_SCAN_DEPTH` / `ARTIFACT_MAX_FILES` / `ARTIFACT_MAX_MB` 读，并做上下限钳制。
+- `harness/mysql_tool.py` 不变；`tests/mysql_fake.py` 是纯测试桩（不进运行时模块数），
+  用 MySQL 协议让 pymysql 走真实链路。模块数、路由数、表结构、工具数（15）均未变。
+
+
+### v0.6.5 同版本修订（二）：Office 能力内聚
+
+这一轮把「排版说明书」变成「工具自带能力」。改动前读写一直在 `office` 工具里，
+但模型要先读内置的 `microsoft-office` 技能才知道 spec 怎么写，而说明书里还有不少实现不认的字段。
+
+- 新增 `harness/office_ext.py`：参考 hermes-agent 的 `docx_create.py` / `pptx_create.py` /
+  `xlsx_create.py`（MIT，Copyright 2025 Nous Research）重写成受控库函数。DOCX 补了页面尺寸、
+  自定义样式、`runs` 与 numbered / code / callout / section / divider / toc / image 块；
+  PPTX 补了 4:3、逐页背景、卡片式默认要点、按英寸定位的表格 / 形状 / 图片 / 图表、单页页码；
+  XLSX 补了单元格样式、合并、冻结覆盖、条件格式与图表。
+- `office.py` 的默认主题没有被替换，新字段全部可选：不写就仍是苹方简 / 微软雅黑 +
+  深蓝封面 / 目录 / 章节 / 结束页 + 表头冻结，旧 spec 照常能用。
+- 安全：spec 引用的图片经 `tools._office_asset()` 复核，必须落在会话工作目录内，
+  开了 `ALLOW_OUTSIDE` 也不放行；坐标钳在 0–20 英寸，单页元素上限 20，颜色只收 6 位 hex。
+- 撤销内置技能包：`harness/office_skill/` 与 `library.ensure_office_skill()` 删除，
+  `skill_tool.py` 不再有包内副本回退。新装只剩 5 个用户流程类技能；已有部署里的
+  `skills/microsoft-office/` 不动，仍当普通用户技能保留，不再自动创建或覆盖。
+- SYSTEM 去掉「生成 Office 先 `skill(view)`」和「用这个」那两条互相打架的旧条款；
+  spec 字段直接写进 `office` 工具 schema，`docs/office-spec.md` 是完整手册，
+  `docs/third-party-notices.md` 放上游 MIT 署名。
+- 工具数仍 15，路由数 Mojave 48 / CentOS 51，`SCHEMA_VERSION` 仍 7，版本号 0.6.5 不变。
+  模块数 Mojave 18 / CentOS 21（不含包初始化）。
+
+
+### v0.6.5 同版本修订（四）：解析卡时间与标签清洗
+
+- `tools.run_vision()` 在 meta 里补 `started_at` / `finished_at`（wall clock）与 `ms`；
+  `agent.one()` 把三者写进 `vision_result` 事件，`db.vision_results_for_sid()` 原样回放，
+  `/vlm/parse` 与 `_attach_vlm_text()` 也补齐，前端 `attachVlmCard()` 用内部函数格式化
+  「开始 / 完成 / 耗时」，缺字段时从事件 ts 与消息头里的 `xx.xs` 回推。
+- `vlm.PROMPT_P2` 与 `tools.run_vision` 的输出要求不再出现方括号标签；
+  `vlm.clean_labels()`（幂等）在 `parse_full()` 出口、`run_vision()`、前端卡片三处执行，
+  剥掉 `[逐字]` / `[结构]` / `[存疑]`，不影响 `[-10,10]` 等真实内容。
+- VLM 按钮维持原样（修订三的可见性增强已回滚）。工具数、路由数、表结构、版本号全不变。
+

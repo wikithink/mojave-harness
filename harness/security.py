@@ -614,6 +614,8 @@ def guard(name: str, args: dict) -> Guard:
     if name in ("write_file", "edit_file"):
         return guard_path(str(args.get("path", "")))
     if name in ("read_file", "glob_files", "grep_files", "web_search",
+                "vision",   # 只读：safe() 已校验路径，识别附件不该每次弹审批卡
+                "skill",    # 只读：技能文档按需加载，不执行任何脚本
                 "job_output", "git_log", "job_status"):
         return Guard("auto", "", True, risk="normal")
     if name == "bash":
@@ -628,13 +630,50 @@ def guard(name: str, args: dict) -> Guard:
             # 唯一例外：会覆盖工作区内已有改动，可能丢代码 -> 保留一次确认（非红色强制卡）
             return Guard("approve", "回滚会覆盖工作区内的文件改动", True, risk="normal")
         return Guard("auto", "", True, risk="normal")
+    if name == "office":
+        act = str(args.get("action") or "read").strip().lower()
+        if act in ("read", "inspect"):
+            return Guard("auto", "", True, risk="normal")
+        return guard_path(str(args.get("path", "")))
+    if name == "mysql":
+        act = str(args.get("action") or "query").strip().lower()
+        if act in ("query", "read", "tables", "describe"):
+            return Guard("auto", "", True, risk="normal")
+        return Guard("approve", "写数据库需要人工批准", True, risk="normal")
     if name == "upload_file":
         return Guard("auto", "", True, risk="normal")
     return Guard("approve", f"未知工具 {name}", False, risk="normal")
 
 
+# 「工具」页展示用的静态策略表：说明每个工具在守卫里的默认分级。
+# 用静态文案而不是拿示例参数现算 guard()，避免示例参数恰好触发别的分支。
+TOOL_POLICY = {
+    "bash": "按命令静态分级：只读 auto／普通写 approve／工作区外写 forced",
+    "read_file": "只读 · auto", "glob_files": "只读 · auto",
+    "grep_files": "只读 · auto", "web_search": "只读 · auto",
+    "vision": "只读 · auto", "git_log": "只读 · auto",
+    "git_snapshot": "auto", "git_rollback": "需一次确认 · approve",
+    "write_file": "写：工作区内 auto／工作区外 forced",
+    "edit_file": "写：工作区内 auto／工作区外 forced",
+    "office": "read / inspect 只读 auto；write / append 同 write_file",
+    "mysql": "query / tables / describe 只读 auto；execute 写库需审批 approve",
+    "skill": "只读 · auto（Level 0 索引 / Level 1 全文 / Level 2 参考）",
+    "job": "start 按命令分级；output / status / list auto；kill approve",
+}
+
+
+def tool_policy(name: str) -> str:
+    return TOOL_POLICY.get(name, "未知工具 · approve")
+
+
+
+
 def call_key(name: str, args: dict) -> str:
     """「本会话始终允许」的匹配粒度。"""
+    if name == "mysql":
+        return "mysql:" + str(args.get("action") or "query").strip().lower()
+    if name == "office":
+        return "office:" + str(args.get("action") or "read").strip().lower()
     if config.cfg("PROJECT_MODE"):
         if name == "bash":
             toks = str(args.get("command", "")).split()

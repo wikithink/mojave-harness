@@ -3,3 +3,18 @@ uvicorn>=0.27,<1
 httpx>=0.26,<1
 pydantic>=2,<3
 python-multipart>=0.0.9,<1
+
+# —— VLM 场景化（图片归一化 / PDF 分页）。缺这些包不会阻止应用启动，
+# PDF 会自动走文本层提取或 sips 首页的降级链。
+pypdf>=5.1
+Pillow>=10.0
+# 版本上限随 macOS 变：10.13–10.15 必须 <5（wheel 标签 macosx_10_13_x86_64），
+# macOS 12 可 <5.12，13+ 可放开到 5.x。统一封顶 <5 三套 macOS 都能装，最稳妥。
+# 若用 --only-binary=:all: 安装，可去掉上限让 pip 自动挑各平台最高 wheel。
+pypdfium2>=4.30,<5
+
+# —— Office / MySQL 工具（可选：缺了不阻止应用启动，调用到时给明确报错）
+python-docx>=1.1
+python-pptx>=1.0
+openpyxl>=3.1
+PyMySQL>=1.1

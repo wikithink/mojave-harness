@@ -1,8 +1,8 @@
-# mojave-harness v0.5.14
+# mojave-harness v0.6.5
 
 在 **macOS 10.14 Mojave** 上用**纯 Python 3.12** 跑起来的、个人本机自用的 Agent Web 应用：把大模型、TAO 循环、bash 执行、文件读写、会话持久化、流式输出与审批守卫装进一个只监听 `127.0.0.1` 的小服务里。
 
-> 版本过程与逐次实机反馈已迁到 [`docs/release.md`](docs/release.md) 的 `## v0.5.14` 最新章节（v0.5.12 的同版本补充收在下方合并章节）；架构见 [`docs/architecture.md`](docs/architecture.md)；全部参数、安装与使用见 [`docs/user-guide.md`](docs/user-guide.md)；许可见 [`LICENSE`](LICENSE)（MIT）。
+> 版本过程与逐次实机反馈已迁到 [`docs/release.md`](docs/release.md) 的 `## v0.6.5` 最新章节（v0.5.12 的同版本补充收在下方合并章节）；架构见 [`docs/architecture.md`](docs/architecture.md)；全部参数、安装与使用见 [`docs/user-guide.md`](docs/user-guide.md)；许可见 [`LICENSE`](LICENSE)（MIT）。
 
 ---
 
@@ -68,7 +68,7 @@ fastapi>=0.110,<1
 uvicorn>=0.27,<1
 httpx>=0.26,<1
 pydantic>=2,<3
-python-multipart>=0.0.9,<1
+python-multipart · pypdf · Pillow · pypdfium2（后三项仅 PDF 分页用，缺了自动降级）>=0.0.9,<1
 ```
 
 `requirements-dev.txt` 额外 `pytest>=8,<9`。`scripts/make_favicon.py` 单独需要 `cairosvg` + `Pillow`，服务本身不依赖。
@@ -119,11 +119,12 @@ python app.py                         # http://127.0.0.1:8765
 | 文件 | 内容 |
 |---|---|
 | [`README.md`](README.md) | 本文件：产品是什么、特点、功能、依赖、快速部署 |
-| [`docs/release.md`](docs/release.md) | 从原型到 v0.5.14 的全部发布与开发记录；**v0.5.12 的七轮同版本补充合并在 `## v0.5.12` 一节** |
-| [`docs/architecture.md`](docs/architecture.md) | 应用架构（含 **43 个后端接口清单**）/ 技术架构 / 数据架构、模块依赖、SQLite 表、安全边界 |
+| [`docs/release.md`](docs/release.md) | 从原型到 v0.6.5 的全部发布与开发记录；**v0.5.12 的七轮同版本补充合并在 `## v0.5.12` 一节** |
+| [`docs/architecture.md`](docs/architecture.md) | 应用架构（含 **48 个后端接口清单**）/ 技术架构 / 数据架构、模块依赖、SQLite 表、安全边界 |
 | [`docs/user-guide.md`](docs/user-guide.md) | 全部环境变量与设置项、安装、界面使用、验收清单、已知边界 |
 | [`docs/prompt-notes.md`](docs/prompt-notes.md) | 与 DeepSeek Harness 官方提示词的原文对照与本应用的取舍 |
-| [`简版PRD.md`](简版PRD.md) | 功能点盘点与扩展建议（含逐版本实现对照） |
+| [`docs/prd-summary.md`](docs/prd-summary.md) | 功能点盘点与扩展建议（含逐版本实现对照） |
+| [`docs/doc-layout.md`](docs/doc-layout.md) | 文档布局约定：新增 md 放 docs/、不用中文命名 |
 | [`LICENSE`](LICENSE) | MIT 许可 |
 
 ---
@@ -131,3 +132,15 @@ python app.py                         # http://127.0.0.1:8765
 ## 8. 许可
 
 MIT（见 [`LICENSE`](LICENSE)）。绿色鲸鱼图标沿用 DeepSeek Harness 前端同一份 SVG path 改色，商标归 DeepSeek，仅本机自用。
+
+---
+
+## v0.6.5 新增（两分支同版）
+
+- `office` 工具：读写 `.docx` / `.pptx` / `.xlsx`，生成的文件在右侧「生成文件」清单可直接下载。
+- `mysql` 工具：只读免审批、写库弹审批卡；凭据走环境变量 `MYSQL_USER` / `MYSQL_PASSWORD`，
+  地址 / 端口 / 默认库在设置页「数据库」分组。
+- 顶栏新增「工具」页，展示全部 15 个工具的说明、参数、守卫分级与依赖状态。
+- `deploy/start.sh` 启动示例；`VERSION` + `scripts/check_version.py` 保证两分支版本号一致。
+- 新增可选依赖：`python-docx` / `python-pptx` / `openpyxl` / `PyMySQL`；
+  装不上不影响启动，只影响对应工具。详见 `docs/user-guide.md` 的 v0.6.5 章节。

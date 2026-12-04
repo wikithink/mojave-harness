@@ -34,7 +34,7 @@ def _doc_routes() -> set[tuple[str, str]]:
 
 def test_architecture_has_full_route_list():
     arc = (ROOT / "docs/architecture.md").read_text(encoding="utf-8")
-    assert "### 1.1 后端接口清单（43 个）" in arc
+    assert "### 1.1 后端接口清单（48 个）" in arc
     # 九个分组标题都在
     for g in ("页面与静态资源", "会话与历史", "聊天 · 流式 · 运行控制", "工作目录",
               "审批 · 搜索 · AI 复核", "配置", "文件与附件", "记忆与技能", "审计与运维"):
@@ -46,8 +46,8 @@ def test_architecture_has_full_route_list():
 def test_every_app_route_is_documented():
     """核心契约：源码里每一个路由都必须出现在架构文档的清单里。"""
     code, doc = _app_routes(), _doc_routes()
-    assert len(code) == 44, len(code)  # 新增 /static/{name}
-    assert len(doc) == 44, len(doc)
+    assert len(code) == 48, len(code)  # 新增 /static/{name}
+    assert len(doc) == 48, len(doc)
     missing = sorted(code - doc)
     extra = sorted(doc - code)
     assert not missing, f"未在 architecture.md 登记的路由：{missing}"
@@ -76,14 +76,14 @@ def test_version_stays_0512():
     """v0.5.12 同版本补充包留下的契约。v0.5.13 起应用版本已提升，
     断言同步到当前版本，但保留「不提前跳到下一版」的结构性检查。"""
     import re as _re
-    assert harness.__version__ == "0.5.14"
+    assert harness.__version__ == "0.6.5"
     app = (ROOT / "app.py").read_text(encoding="utf-8")
-    assert 'version="0.5.14"' in app
+    assert 'version="0.6.5"' in app
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert "v0.5.14 · © 2026" in html
-    assert "0.5.14" in app and "0.5.14" in html  # 版本已提升至 0.5.14
-    # 版本已正式到 0.5.14，文档里出现它是正常的；这里保留「不提前跳到下一版」的检查
+    assert "v0.6.5 · © 2026" in html
+    assert "0.6.5" in app and "0.6.5" in html  # 版本已提升至 0.6.5
+    # 版本已正式到 0.6.5，文档里出现它是正常的；这里保留「不提前跳到下一版」的检查
     for f in ("README.md", "docs/architecture.md", "docs/user-guide.md", "docs/release.md"):
-        assert "0.5.15" not in (ROOT / f).read_text(encoding="utf-8"), f
-    assert _re.search(r'j\["version"\] == "0\.5\.14"',
+        assert "0.6.6" not in (ROOT / f).read_text(encoding="utf-8"), f
+    assert _re.search(r'j\["version"\] == "0\.6\.5"',
                       (ROOT / "tests/test_api.py").read_text(encoding="utf-8"))

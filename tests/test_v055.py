@@ -124,6 +124,6 @@ def test_v056_static_contract():
     assert "d.querySelectorAll('b')[1].onclick=e=>{e.stopPropagation();window.open('/export/'" in html
     assert "d.querySelectorAll('b')[2].onclick=async e=>" in html
     assert "d.querySelectorAll('b')[3]" not in html
-    # 前端 15 码点显示截断按用户既有要求保留
-    assert "return a.length>15?a.slice(0,15).join('')+'…':String(t||'');" in html
+    # 前端标题截断放宽到 20 码点（ellipsis 仍由 CSS 接管，hover 按钮不被挤压）
+    assert "return a.length>20?a.slice(0,20).join('')+'…':String(t||'');" in html
     assert 'id="asfoot"' in html and "mojave-harness · v" in html and "0.5.5 · ©" not in html

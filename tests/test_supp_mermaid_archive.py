@@ -1,4 +1,4 @@
-"""v0.5.14 同版本补充：Mermaid 11.17.2 / 全屏缩放 / 压缩归档保持渲染（方案 A）。
+"""v0.6.5 同版本补充：Mermaid 11.17.2 / 全屏缩放 / 压缩归档保持渲染（方案 A）。
 
 三条实机反馈：
 1 部分图形（architecture-beta / packet-beta 等）旧 11.4.1 不支持，换 11.17.2；
@@ -15,7 +15,7 @@ from pathlib import Path
 from harness import agent, config, db
 
 ROOT = Path(__file__).resolve().parent.parent
-VER = "0.5.14"
+VER = "0.6.5"
 
 
 def _html() -> str:
@@ -36,7 +36,7 @@ def test_version_unchanged_and_mermaid_11172():
     import harness
     assert harness.__version__ == VER
     assert f'version="{VER}"' in (ROOT / "app.py").read_text(encoding="utf-8")
-    assert db.SCHEMA_VERSION == 6
+    assert db.SCHEMA_VERSION == 7
     p = ROOT / "static" / "mermaid.min.js"
     b = p.read_bytes()
     assert len(b) > 3_000_000
@@ -127,7 +127,10 @@ def test_archive_card_contract():
     assert "window.renderMermaidIn=mmRenderIn" in h
     assert "b.closest('details:not([open])')" in h
     assert "mmRenderIn(document)" in h
-    assert "if(mmInitTheme(mm))return mmRenderIn(root,max);" in h
+    assert "if(mmInitTheme(mm)){" in h                  # 主题切换清空队列后重取一批
+    assert "_mmQueue.length=0;_mmBusy=false;" in h
+    assert "function mmRenderOne(" in h and "_mmBusy" in h   # 串行队列防并发污染
+    assert "MM_TIMEOUT=5000" in h and "MM_ASPECT_LIMIT=3.5" in h
 
 
 # ---------------------------------------------------------------- Node 真跑
@@ -168,6 +171,8 @@ class N{
 }
 const document={createElement:t=>new N(t),documentElement:{dataset:{theme:'dark'}}};
 const window={};
+const mathMd=s=>inlineMd(esc(s));            // 本用例只验证 mermaid 容器与归档分块
+const requestAnimationFrame=fn=>fn();       // toggle 的双层 rAF 同步执行
 window.renderMermaidIn=function(root,max){window.__calls=(window.__calls||0)+1;window.__lastMax=max;};
 let pad=n=>String(n).padStart(2,'0');
 function fmtTime(t){return t?'2026-12-02 15:00:00':'';}
@@ -212,7 +217,7 @@ console.log('ARCHIVE_RENDER_OK');
 
 
 def test_node_mmrenderin_skips_collapsed_cards():
-    """真跑 mmRenderIn()：折叠 details 里的图跳过，展开的才渲染。"""
+    """真跑 mmRenderIn()：折叠 details 里的图跳过，展开的才入串行队列。"""
     h = _html()
     m = re.search(r"function mmRenderIn\(root,max\)\{.*?\n\}", h, re.S)
     assert m
@@ -220,30 +225,29 @@ def test_node_mmrenderin_skips_collapsed_cards():
 function mermaidFallback(b,msg){b.__fallback=(msg||'');}
 function mmInitTheme(mm){return false;}
 function mmFitLater(box){box.__fit=true;}
-var runNodes=[];
-var mm={run:function(o){runNodes=o.nodes.slice();return Promise.resolve();}};
+var _mmQueue=[],_mmBusy=false,_mmRoot=null,_mmMax=0,drained=0;
+function mmDrain(){drained++;}
+var mm={run:function(){return Promise.resolve();}};
 var window={mermaid:mm};var globalThis={mermaid:mm};
-var document={createElement:function(t){return {className:'',textContent:'',setAttribute:function(){}};}};
+var document={createElement:function(){return {className:'',textContent:''};}};
 """ + m.group(0) + r"""
 const A=(x,m)=>{if(!x)throw new Error(m)};
 function box(id,collapsed){
   return {id:id,attrs:{},closest:function(sel){return (sel==='details:not([open])'&&collapsed)?{}:null;},
-    getAttribute:function(k){return this.attrs[k]||'flowchart TB\nA-->B';},
-    setAttribute:function(k,v){this.attrs[k]=v;},
-    set innerHTML(v){this._html=v;},get innerHTML(){return this._html;},
-    appendChild:function(n){this._host=n;},
-    querySelector:function(){return null;}};
+    getAttribute:function(k){return this.attrs[k]||null;},
+    setAttribute:function(k,v){this.attrs[k]=v;}};
 }
 var openBox=box('open',false), closedBox=box('closed',true);
 var root={querySelectorAll:function(sel){
-  A(sel===".mermaid-block:not([data-done])",'选择器');
+  A(sel==='.mermaid-block:not([data-done]):not([data-busy])','选择器 '+sel);
   return {forEach:function(fn){[openBox,closedBox].forEach(fn);}};
 }};
-var n=mmRenderIn(root);
-A(n===1,'只渲染 1 张，实际 '+n);
-A(runNodes.length===1&&runNodes[0]===openBox._host,'渲染的是展开卡里的 host');
-A(openBox.attrs['data-done']==='1','展开卡标记已渲染');
-A(!closedBox.attrs['data-done'],'折叠卡不能标记');
+var n=mmRenderIn(root,8);
+A(n===1,'本批只入队 1 张，实际 '+n);
+A(_mmQueue.length===1&&_mmQueue[0]===openBox,'队列里是展开卡');
+A(_mmMax===8&&_mmRoot===root,'记录分批上下文');
+A(!closedBox.attrs['data-done']&&!closedBox.attrs['data-busy'],'折叠卡不能标记');
+A(drained===1,'调用了串行队列 mmDrain');
 console.log('MMRENDERIN_OK');
 """
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)

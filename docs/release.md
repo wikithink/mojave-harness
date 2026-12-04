@@ -1,8 +1,435 @@
 # 发布与开发记录
 
-> 本文件收录 mojave-harness 从原型到 **v0.5.14** 的全部版本过程、实机反馈与修订说明，按版本与轮次倒序排列。v0.5.12 的七轮同版本补充已合并到下方 `## v0.5.12` 一节。
+> 本文件收录 mojave-harness 从原型到 **v0.6.5** 的全部版本过程、实机反馈与修订说明，按版本与轮次倒序排列。v0.5.12 的七轮同版本补充已合并到下方 `## v0.5.12` 一节。
 
 ---
+
+## v0.6.5 · 同版本修订（五）：文档布局规范化（版本号不变）
+
+按用户约定：**以后打包时，新增的 md 文档除 `README.md` 外一律放 `docs/` 下，且不得用中文命名**。
+文档正文仍用中文，约束只针对文件名。本轮把历史散落在根目录 / 中文名的说明文档全部归位：
+
+| 原路径 | 现路径 |
+|---|---|
+| `简版PRD.md` | `docs/prd-summary.md` |
+| `五条反馈改造说明.md` | `docs/five-feedback-changes.md` |
+| `Office能力内聚说明.md` | `docs/office-capability-notes.md` |
+| `THIRD_PARTY_NOTICES.md` | `docs/third-party-notices.md` |
+| `附件清单幽灵文件修复说明.md` | `docs/attachment-ghost-files.md` |
+| `解析卡时间与标签清洗说明.md` | `docs/vlm-card-timing-and-labels.md` |
+
+`README.md` 文档表、`docs/*.md` 内的旧路径引用、`harness/office_ext.py` 注释、
+以及测试里读文件的路径 / 打包清单断言全部同步更新；新增 `docs/doc-layout.md` 写明规范。
+守门两道：`_pack.py` 打包前扫描待打包文件、生成 zip 后再校验包内路径，
+根目录非 README 的 md 或中文名一律拒绝出包；`tests/test_doc_layout.py`（各 5 例）
+把规则纳入两分支全套回归。
+
+没动：应用代码、路由、依赖、schema、版本号 0.6.5，`harness.db` 不用动。
+验证：Mojave / CentOS 全套回归、真实服务三形态冒烟、解包编译、zip 内 md 布局校验全过。
+
+## v0.6.5 · 同版本修订（四）：解析卡时间与 VLM 标签清洗（版本号不变）
+
+用户确认 VLM 按钮本来就存在，修订（三）里对按钮的可见性增强已在上一节完整回滚；本轮只做两件事。
+
+1. **解析结果卡标题显示开始 / 完成 / 耗时**，这样同一个附件再次调用 vision 时能一眼区分。
+   时间从工具层一路带到前端：`tools.run_vision` 记 `started_at` / `finished_at` / `ms`，
+   `agent.one()` 在 `vision_result` 事件里带出，`/history` 通过 `events` 原样回放；
+   手动「VLM 解析」走 `/vlm/parse` 也在返回 meta 里补齐三个字段，
+   `_attach_vlm_text()` 写进消息头，刷新页面后卡片仍有时间。
+   旧事件没有时间戳时，前端用事件 ts + head 里的 `xx.xs` 回推，至少显示完成时间与耗时。
+2. **VLM 正文里不再出现 `[逐字]`**。根因是旧提示词要求模型输出
+   `[逐字] / [结构] / [存疑]` 三个方括号标签，模型照抄后这些字就像图里凭空多出来的内容。
+   现在默认提示词与 vision 工具的用户指令拼接都不再要求任何标题 / 编号 / 方括号标签；
+   另外在 `vlm.parse_full()`、`tools.run_vision()`、前端 `attachVlmCard()` 三处做幂等清洗，
+   旧缓存、自定义提示词、历史消息里残留的标签也一律剥掉，正文内容原样保留。
+   `[-10,10]`、`(AdamW)` 这类真实文字不受影响。
+
+没动：版本号 0.6.5、工具数 15、路由数、`SCHEMA_VERSION`、`requirements.txt`、
+nginx / 登录 / 子路径配置。`harness.db` 不用动，旧事件自动兼容。
+
+验证：新增 `tests/test_vlm_time_and_labels.py`（各 11 例，含 Node 真跑卡片标题与两次调用区分、
+后端 meta / 事件回放 / 提示词契约 / 标签清洗幂等）；同步更新 4 处旧断言。
+两分支全套回归、真实服务三形态冒烟、解包编译、内联 JS 检查全过。
+
+## v0.6.5 · 同版本修订（三）：附件清单去幽灵（版本号不变）
+
+VLM 手动解析按钮本来就存在（文件名右侧的 🔎），上一版把它改成文字按钮属于误判，已完整回滚：
+按钮样式、裸 🔎 图标、上传后是否强制展开附件面板，全部恢复原样。
+
+保留的是 0B / 临时 / 幽灵文件过滤：`/artifacts` 以前把 `artifact` 登记事件当作事实直接返回，
+文件后来被删掉或只是 `_tmp_test.pptx` 这类半成品，就会留下 0B 幽灵项。现在三层都收口：
+
+- `_register_artifact()`：不存在、0B、`_tmp_` / `~$` / `.tmp` / `.part` 等临时名不登记；
+- `list_artifacts()`：登记事件只是候选，输出前必须真实存在、非 0B、在工作区内；
+- `_upload_entries()`：上传件也按磁盘实存过滤，手工删掉的文件不再挂在列表里。
+
+验证：新增 `tests/test_supp_attachment_fix.py`（各 6 例），两分支全套回归、真实服务三形态冒烟与解包编译通过。
+版本号、工具数 15、路由数、`SCHEMA_VERSION` 7 全不变。
+
+## v0.6.5 · 同版本修订（二）：Office 能力内聚（版本号不变）
+
+把 hermes-agent 的 Office 精排能力收进工具，撤销内置技能包，模型不再需要先读说明书。
+
+1. **能力进工具**：新增 `harness/office_ext.py`（受控库函数，不执行外部脚本、不引入新依赖），
+   `office.py` 挂接后支持 DOCX 页面/样式/runs/特殊块、PPTX 逐页背景/卡片要点/形状/表格/
+   图片/图表按英寸定位/4:3/主题覆盖、XLSX 单元格样式/合并/条件格式/图表。默认主题保留，
+   旧 spec 兼容。字段说明直接写进 `office` 工具 schema，完整手册 `docs/office-spec.md`。
+2. **技能退场**：删除 `harness/office_skill/`、`library.ensure_office_skill()`、
+   `skill_tool.py` 的包内副本回退；SYSTEM 去掉「先 `skill(view)`」与「用这个」两条冲突条款，
+   前端移除「用这个」按钮。新装默认 5 个技能，用户已有的目录不删不覆盖。
+3. **安全**：`tools._office_asset()` 对 spec 内图片/模板复核工作区边界，
+   `ALLOW_OUTSIDE` 也不放行；坐标、数量、颜色全部钳制。
+4. **许可**：新增 `docs/third-party-notices.md`，保留上游 MIT 全文与 Copyright 2025 Nous Research。
+5. **顺手修**：`tools.run_write_file()` 里重复的一次 `_register_artifact()` 调用去掉；
+   `skill_tool.view()` 改为先校验路径白名单再查技能目录。
+
+没动：版本号 0.6.5、路由数（Mojave 48 / CentOS 51）、工具数 15、`SCHEMA_VERSION` 7、
+数据库表、依赖清单、nginx / 登录 / 子路径配置。
+
+验证：Mojave 364 passed / 1 skipped，CentOS 425 passed / 1 skipped（各新增 14 个专项用例，
+含真实库生成 docx/pptx/xlsx 后解包检查 XML、图片越界拒绝、畸形 spec 钳制、
+默认 5 技能与版本契约）。解包编译、内联 JS `node --check`、三形态真实服务冒烟全过。
+
+## v0.6.5 · 同版本修订：遗留项收口（append / 真实 MySQL 链路 / 事件保留 / 扫描可配 / jsdom）
+
+版本号仍是 0.6.5，两分支一致；无新增路由、无表变更、无新依赖，`SCHEMA_VERSION` 仍是 7。
+
+1. **`office(action='append')`**：往已有 `.docx` / `.pptx` / `.xlsx` 追加内容，spec 与 `write` 同构；
+   文件不存在时明确报错、不静默新建。守卫同 `write_file`（工作区内 auto，工作区外 forced）。
+   写入与追加共用同一套主题渲染（平台 CJK 字体、DOCX 页脚页码域、PPTX 16:9 主题版式与图表、
+   XLSX 表头冻结），避免两条路径样式分叉。
+2. **MySQL 真实协议联调**：新增 `tests/mysql_fake.py` 最小 MySQL 协议服务端，让 pymysql 走
+   **真实握手 + COM_QUERY**（含 `SET NAMES` / `SET AUTOCOMMIT` / `COMMIT`），不再只 mock `_connect()`。
+   验证只读结果格式化、写操作 commit、`query` 动作夹带写 SQL 时工具层根本没把语句发给服务端、
+   连接失败信息不含用户名/密码。真实 MySQL 实例仍未连过，边界仍是数据库账号权限。
+3. **状态型事件不再被清理**：`_cleanup_events()` 原先会连同 `file_uploaded` / `file_deleted` /
+   `artifact` 一起删，开了 `EVENT_RETENTION_DAYS` 的用户一觉醒来附件清单和下载快链全空。
+   现在这三类永久保留，只清过程类事件。
+4. **产出扫描可配置**：新增 `ARTIFACT_SCAN_DEPTH`（默认 3，0=只列登记过的）、
+   `ARTIFACT_MAX_FILES`（默认 60）、`ARTIFACT_MAX_MB`（默认 200），设置页「产出文件」分组可改；
+   服务端对三项都做上下限钳制，0 深度有明确语义不会被正整数校验拒掉。
+5. **jsdom 真跑前端**：`tests/test_supp_v065b.py` 用 jsdom 加载真实的 `showTools()` /
+   `renderSessionFiles()` 源码，断言工具页渲染 15 行、生成文件段与下载链接、
+   图标计数，以及 CentOS 子路径下 `fetch` 包装对新增的 `/tools` / `/artifacts` 自动补前缀。
+   补上了「无头浏览器被 403 挡、只能静态断言」的缺口（DOM 级，非像素级）。
+
+新增 `tests/test_supp_v065b.py` 各 12 例、`tests/mysql_fake.py` 协议桩。
+全套回归：Mojave **350 passed / 1 skipped**、CentOS **411 passed / 1 skipped**。
+
+---
+
+## v0.6.5 · 同版本修订：五条实机反馈（VLM 按钮 / 产出实时刷新 / Office 排版 / 技能渐进披露）
+
+应用版本号仍是 **0.6.5**（两分支一致），`SCHEMA_VERSION` 仍是 7，`harness.db` 不用动。
+本轮新增 1 个工具（skill，共 15 个）、1 个模块（`harness/skill_tool.py`）、
+1 套内置技能文档（`harness/office_skill/`）；没有新增路由（Level 2 走 `/library/{kind}/{name}?file=` 查询参数）。
+
+1. **恢复「VLM 解析」按钮**：图片 / PDF 附件名称右侧重新出现 🔎 按钮，点一次调
+   `reparseVlm(path)` → `POST /vlm/parse/{sid}`（强制重新识别），结果仍以折叠解析卡挂在本轮输入下；
+   按钮带 busy 态防重复点击。其它扩展名不显示按钮。上传依然不自动解析。
+2. **产出即时出现**：`office(action='write')` 的结果现在带 `meta.artifact`，`agent.one()`
+   会 `emit(run, "artifact", ...)`；前端 `case 'artifact'` 立即展开附件面板并重渲染，
+   `case 'done'` 再兜底刷新一次（`bash` / `write_file` 的产物也能在轮次结束时出现）。
+   不用再刷新页面或切会话。
+3. **docx 排版**：参照 NousResearch/hermes-agent 的 `microsoft-office` 技能（MIT）做主题化，
+   但由 `office` 工具的确定性代码保证，不依赖模型读文档：
+   - 平台中文字体：macOS = `PingFang SC`（苹方简），CentOS/Linux = `Microsoft YaHei`（微软雅黑）；
+     同时写 `w:rFonts` 的 ascii/hAnsi/**eastAsia**/cs，中文不再回退 Calibri。可用 spec.font 覆盖。
+   - A4 / 25-22mm 页边距、Normal 11pt + 1.5 倍行距、H1–H3 深蓝加粗、页眉 + PAGE/NUMPAGES 页脚；
+   - 表格表头深蓝白字、偶数行浅灰斑马纹；新增 quote / code / callout / divider / toc / image / section 块；
+   - 兼容旧 spec（`heading/paragraph/bullet/table/pagebreak`）。
+4. **pptx 排版**：16:9 深蓝 + 青绿主题，封面 → 目录（≥3 页自动）→ 卡片式编号要点页 →
+   章节页 → 表格 / 柱状 / 折线 / 饼图 → 可选结束页；页脚与页码、演讲者备注；
+   同样补 `a:ea typeface` 保证中文字体。旧 `{title, slides:[{title,bullets}]}` spec 直接可用。
+   xlsx 顺手加表头冻结、配色、边框、列宽自适应。
+5. **技能模块真正用起来**：原先只有 Level 0 索引 + 手动「用这个」把全文塞输入框。
+   现在补齐三级渐进披露：
+   - L0：`library.system_context()` 的技能索引（每轮可见）；
+   - L1：新增只读工具 `skill(action='view', name='...')` 读 SKILL.md 全文，守卫 auto，可并发；
+   - L2：`skill(action='view', name='...', path='references/word.md')` 按需读参考文档；
+     `/library/skills/{name}?file=...` 让技能页也能手动预览，路径白名单防穿越。
+   - 内置 `microsoft-office` 技能（SKILL.md + word/powerpoint/excel 三份参考）随代码包分发，
+     首次启动写进 `skills/`，`.office_seeded` 标记后不再复活，绝不覆盖用户手改的技能；
+     用户删掉技能目录时，模型仍能从包内只读副本加载。
+   - **结论：3/4 的排版实现放在 office 工具（确定性代码），技能文档只负责告诉模型「何时读、spec 怎么写」**，
+     不让模型靠读 9KB 文档去记字体设置；这样既省 token，又保证每次生成一致。
+
+无新增表、无配置迁移、无新依赖（沿用 python-docx / python-pptx / openpyxl）。
+真实 MySQL 未连、Office 文件未做真 Office / LibreOffice 目视渲染；字体与主题色通过解包 XML 断言。
+新增 `tests/test_supp_v065_feedback.py` 各 11 例。全套 Mojave **338 passed / 1 skipped**、CentOS **399 passed / 1 skipped**。
+
+---
+
+## v0.6.5 · 双分支同版：Office / MySQL 工具 · 工具页 · 产出下载 · 部署脚本
+
+**从本版起 mojave-harness 与 centos-harness 统一版本号**，以后同版发布；
+`VERSION` 文件是唯一基准，`scripts/check_version.py` 会比对两分支及包内各处的版本号。
+Mojave 0.5.16 → 0.6.5，CentOS 0.6.4 → 0.6.5。`SCHEMA_VERSION` 仍是 7，`harness.db` 不用动。
+
+1. **office 工具**（`harness/office.py`）：单个工具读写 `.docx` / `.pptx` / `.xlsx`，
+   `read` 抽文字与表格、`inspect` 看结构、`write` 按 JSON spec 生成。依赖
+   `python-docx` / `python-pptx` / `openpyxl`，缺库时明确报错但不阻止启动。
+   `read`/`inspect` 守卫 auto，`write` 与 `write_file` 同口径。
+2. **mysql 工具**（`harness/mysql_tool.py`）：`query` / `tables` / `describe` 只读免审批，
+   `execute` 写库弹审批卡。凭据只从启动环境变量 `MYSQL_USER` / `MYSQL_PASSWORD` 读，
+   不落库、不回传、不注入 bash 子进程；地址 / 端口 / 默认库 / 超时 / 行数上限在设置页
+   「数据库」分组。工具内部二次校验只读 SQL（去注释与字面量、禁多语句、禁夹带写关键字），
+   不依赖守卫；pymysql 不开 MULTI_STATEMENTS。
+3. **工具页**：顶栏「规则」后加「工具」按钮，抽屉样式同规则页；`GET /tools`
+   返回每个工具的说明、参数、守卫分级、依赖是否齐全。
+4. **产出下载**：`GET /artifacts/{sid}` 合并「工具登记的 artifact 事件」与
+   「会话工作目录扫描」两类，`/uploads/{sid}` 与它都返回服务端生成的下载 URL
+   （CentOS 子路径自动带 `/harness` 前缀）。右侧附件面板新增「生成文件」段，
+   点名称直接下载，尤其方便远程访问时取回文档。
+5. **部署启动示例**：两分支各新增 `deploy/start.sh`，Mojave 用 conda py312、
+   CentOS 用 `/opt/mdsh/venv/bin/python` + `/etc/centos-harness.env`；
+   正式部署仍推荐 systemd unit。
+6. **SYSTEM 提示词**加【Office 与产出文件】【MySQL】两段，模型不再 bash 现写脚本，
+   也不再试图用 bash 调 mysql 客户端。
+7. **接口清单**：Mojave 46 → 48 条、CentOS 49 → 51 条，`docs/architecture.md`
+   与源码集合比对测试同步；工具数 12 → 14。
+
+无新增表、无配置迁移；新增 4 个可选依赖，装不上时对应工具报错但应用照常启动。
+真实 MySQL 服务没有在沙盒里连过，只做了 mock 连接与 SQL 分级验证。
+
+---
+
+## v0.5.16 · 同版本修订：五项界面微调（版本号不变）
+
+1. **解析卡宽度**：`.vlmcard` 改为 `width:100%;max-width:100%`，与 `.msg` 气泡同宽，
+   不再右对齐缩到 88%。
+2. **附件列表随时操作**：📎 图标常显为双向 toggle（10 秒自动收起保留），面板标题加
+   「收起 ✕」；数量移进图标内部，白天深灰；展开时面板上移避免重叠。
+3. **MathJax 方括号误渲染**：定界符单反斜杠被 JS 吞成 `(` `)` `[` `]`，普通文字变居中公式。
+   改双反斜杠；jsdom 真跑 + 旧写法对照确认只剩 4 个真公式、2 个行间。
+4. **移动端 placeholder**：按视口去掉「（Shift+Enter 发送，Enter 换行）」，PC 保留。
+5. **标题截断**：15 → 20 码点，ellipsis 与 3 个 hover 按钮不受影响。
+
+同步 3 处旧断言；新增 `tests/test_supp_ui5.py` 各 7 例。全套 Mojave 314 / CentOS 375
+（各 1 skipped）。无路由 / schema / 依赖变更。
+
+---
+
+## v0.5.16 · 同版本修订：五条实机反馈（应用版本号不变）
+
+这轮没有新增路由、没有 schema 变更、没有新依赖，`SCHEMA_VERSION` 仍是 7。
+
+1. **`\boldsymbol` 红字**：真因不是 MathJax 不支持粗体，而是单文件 `tex-svg.js` 里
+   根本没有 `input/tex/extensions/boldsymbol.js` 分块；上一版写 `packages:{'[+]':['boldsymbol']}`
+   只是让 autoload 去请求一个离线找不到的分块，宏依旧未定义，`noundefined` 照旧画红。
+   改为去掉 `autoload`，把 `\boldsymbol` / `\bm` / `\pmb` / `\mathbfit` 四个命令用
+   `macros` 全部映射到 base 自带的 `\mathbf`（`\mathbfit` 再套 `\mathit`），并把
+   `noundefined` 的颜色清空兜底。SYSTEM 与 `agent.md` 种子同步改成「粗体优先 `\mathbf`」；
+   老种子的升级基准扩到两份（原始种子 + 上一版种子），**用户手动改过的一律不覆盖**。
+2. **附件面板遮挡**：桌面端静止 10 秒自动收成右缘一枚 📎 小图标（带数量角标），
+   点击恢复；鼠标移入、点击、重渲染都会重置计时。移动端附件本来就在正文流里，不收缩。
+3. **解析卡**：不再是一条左对齐的「附件解析 · VLM」气泡。改成默认折叠、右对齐的
+   `<details>` 卡，挂在**本轮「我」的输入气泡下方**；实时与历史恢复走同一函数。
+   超过 3000 字或带 `[已截断]` / `[降级]` 时标题写「解析已完成，但内容被截断」。
+4. **不再上传即解析**：`upload()` 只落盘，删掉 `background_tasks.add_task(_vlm_bg_parse)`
+   和 `vlm_pending` / `vlm_done` 事件；设置页「上传图片/PDF 自动解析」开关移除
+   （`VLM_AUTO` 保留为 `False` 兼容旧库）。用户提交指令后，附件路径由运行时上下文
+   `[本会话附件]` 段告知模型，Agent 第一步调 `vision`，**服务端把用户本轮指令作为
+   VLM 提示词**（追加三段输出约束），识别结果以 `vision_result` 事件实时推卡并落库，
+   `/history.vision_results` 按 `user_ts` 挂回对应输入气泡。手动 `/vlm/parse` 仍可用。
+5. **新建会话串入旧轮气泡**：旧轮 SSE 没有归属判定，切到会话 2 后迟到的 delta 仍往
+   `thread` 里画。补 `STREAM_OWNER` / `ownerSid` 双重守卫、`AbortController` 断旧流、
+   重连循环遇切会话立即退出；点「新会话」时清空 `LAST_USER_EL`、附件计时器与欢迎层。
+   顺带修了欢迎 logo 盖在残留气泡上的观感。
+
+**本轮另修两个真 bug**（端到端联调才暴露）：`security.guard()` 的只读白名单漏了
+`vision`，导致每次识别附件都弹审批卡（现已与 `read_file` 同列为 `auto`）；
+`agent.py` 组装 `vision_result` 时误写 `ToolResult.kind`（实际字段是 `view`），
+会直接抛异常中断整轮。
+
+验证：Mojave 307 passed / 1 skipped，CentOS 368 passed / 1 skipped；jsdom 真跑
+MathJax 六个公式全部输出正常 SVG、无 `merror`；真实服务 + 假主模型 + 假 VLM 端到端
+在 Mojave 根部署与 CentOS `/harness` 子路径各跑一遍，确认「上传静默 → 指令进 VLM
+提示词 → `vision_result` 落库 → `/history` 回放」全链路。
+
+
+## v0.5.16 · 七项实机反馈收口（两分支同步）
+
+**应用版本 0.5.15 → 0.5.16**；DB `SCHEMA_VERSION` 6 → 7（只加一张 `vlm_cache` 表，
+`CREATE TABLE IF NOT EXISTS` 幂等追加，老库开库即迁移，不搬运数据）。
+
+### 1. workdir 文案（不是解析 bug）
+
+`bash(workdir="projectA")` 在会话目录已是 `projectA` 时报「不存在」，实为**描述 bug**：
+`expand_path()` 以「会话工作目录」为基准，schema / SYSTEM 却写「相对工作区」，模型据此
+多拼一层目录。按诊断文档方案 A 只改文案：`tools.py` 两处 schema 描述、`agent.py` SYSTEM
+第 17 行、`docs/architecture.md` 同口径，统一为「相对当前会话工作目录（见运行时上下文）」，
+并补一句「省略 workdir 即当前会话目录，不要再写一遍名字」。**路径解析逻辑一行未动**，
+绝对路径、`safe()` 的会话边界、三级守卫全部保持；`agent.py` 的越界写入硬规则按建议保留。
+
+### 2. Mermaid 全屏白天白底
+
+`#mmZoom` 原来固定 `rgba(6,9,14,.9)` 黑底，白天模式用的是 mermaid `default` 深色字，
+放大后文字线条糊成一团。改为 `html[data-theme="light"] #mmZoom{background:rgba(255,255,255,.88)}`
+（白底微透明）+ stage 浅白；黑夜模式保持原深色不变。
+
+### 3. 首 token 变慢 / 流式卡顿（性能）
+
+上一版引入 MathJax 后的三个真实开销，本版全部收掉：
+
+1. **2.1MB 运行时首屏无条件加载** → 改为**懒加载**：只有页面真的出现 `$…$` / `\(…\)`
+   时才由 `ensureMathJax()` 插 `<script>`。普通对话零解析、零排版开销。
+2. **每个 delta 都排版**：`setBody()` 每次 `innerHTML` 重建会冲掉已生成的
+   `<mjx-container>`，随后 `renderMathIn()` 又重排一次，肉眼就是闪烁 + 卡顿。
+   改为 `scheduleStreamIdle()`：流式期间只重建文本，**静默 600ms 或 `answer_full`/`done`**
+   才排版一次，且只扫当前回答容器（`renderMermaidIn(node)`），不再全 `document` 扫描。
+3. 去掉 `applyTheme()` 初始化与 `load` 事件里两次重复的**全页** `renderMathIn(document.body)`
+   （SVG 用 `currentColor`，主题切换不需要重排）。
+4. 上传时的 VLM 自动解析由同步 `run_in_threadpool`（最长 150s 阻塞上传请求）改为
+   **后台任务 + 立即返回**，页面不再被解析拖住。
+
+### 4. 首次上传不显示、切会话才出现（竞态）
+
+`renderSessionFiles()` 开头无条件 `$('#sessionFiles').remove()`；新会话 `ensureSession()`
+里的那次（空结果）与上传后的那次并发，慢返回的空结果把刚插入的附件面板删掉了。
+加递增 `filesEpoch`，过期调用直接放弃；`uploadNote()` 显式指定 `thread` 并按
+`data-upload` 去重（SSE 的 `file_uploaded` 与上传 onchange 会各调一次）。
+
+### 5. VLM 场景化：Agent 第一步就能看图（按 v2 施工单 P0+P1+P2）
+
+事故链复盘：502 一次就死 → 解析失败静默 → 工具面没有视觉工具 → Agent 只能 `bash` 探查。
+四项一起落地：
+
+- **R1 重试**：`_call()` 复用 `llm.RETRYABLE_STATUS` / `retry_delay()` 做 429/5xx/网络退避；
+  `VLM_TIMEOUT` 60→150；失败不再一次就死。
+- **R2 失败占位**：新增 `VLM_FAIL_MARK = "[VLM 附件解析失败]"`，后台解析失败也注入消息，
+  明确告诉模型「附件在 `uploads/…`，调用 vision(path) 重试」。
+- **R3/R4 意图直达**：`TOOLS` 新增第 12 项 `vision`（描述里写死「不要先用 bash 探查」），
+  `RUNNERS` 注册 `run_vision`；SYSTEM 加【附件直达】段。`PARALLEL_SAFE` **不含** vision。
+- **R5 提质**：新建 `vlm_image.py`（EXIF 转正 / 最长边 1920 / 长图切片）、`vlm_pdf.py`
+  （逐页判文本层·乱码·扫描 / 150dpi 渲染 / 20 页截断 / 三级降级）；`PROMPT_P2` 三段协议
+  `[逐字][结构][存疑]`；`vlm_cache` 表按 sha256 缓存，`VLM_CACHE` 一键关。
+- **异步上传**：`upload()` 落盘即返回 `{"vlm":"pending"}` + `vlm_pending` 事件，后台
+  `_vlm_bg_parse()` 注入结果或失败占位，结束写 `vlm_done`；前端轮询
+  `GET /vlm/result/{sid}` 显示卡片。`agent._await_vlm_attachments()` 在 run 开头最多等
+  20s，兜住「传完图立刻点发送」的竞态。
+- `/vlm/parse/{sid}` 增加 `mode` / `pages` / `force`，向后兼容；`VLM_MARK` 与返回契约不变。
+
+### 6. 地铁里断网（网络中断优化）
+
+`readStream()` 原来 catch 后插一张「连接中断」卡片、只重连一次就放弃。改为：
+45s 心跳超时主动断流、不插卡片只更新状态栏；`resumeWithRetry()` 指数退避 8 次
+（0.6→8s）、`navigator.onLine` + `online/offline` 监听（离线挂起、恢复立即重试）、
+每次用 `/status` 按 `lastSeq` 补发；提示统一为「网络中断，X.Xs 后重连（n/8）」，
+不再是冷冰冰的「网络错误」。
+
+### 7. MathJax 红字公式（\boldsymbol / \bm / \pmb / \mathbfit）
+
+`tex-svg.js` 是 combined 包，组件都在里面，只是默认没启用。配置里显式
+`packages:{'[+]':['boldsymbol']}`，并把 `\bm` / `\pmb` / `\mathbfit` 用 `macros`
+映射到 `\boldsymbol`；四个命令不再落到 `noundefined` 的红色错误文本。
+同时在 `memory/agent.md`（Agent 行为约定）与 SYSTEM 加【公式与 Markdown】段：
+优先 `\mathbf` / `\boldsymbol`，不写 `\usepackage`，不依赖 amssymb / bm 等宏包。
+
+> **老库也能拿到这份约定**：`memory/agent.md` 是「首次启动播种、之后不再复活」的文件，
+> 已有 `.seeded` 标记的实例不会自动更新。`library.ensure_defaults()` 里加了
+> `_upgrade_agent_md()`：只有内容仍等于旧种子（即用户没改过）时才覆盖成新版，
+> **自定义过的 `agent.md` 一律保留**，`user.md` 完全不碰。
+
+### 8. 部署与依赖
+
+```bash
+pip install -r requirements.txt      # 新增 pypdf / Pillow / pypdfium2(>=4.30,<5)
+export VLM_API_KEY='sk-****************'
+# 设置页「模型」段：VLM_BASE_URL=http://113.59.64.88:8087/v1  VLM_MODEL=qwen3-vl-8b
+```
+
+`pypdfium2` 的 wheel 标签与 macOS 版本绑定：10.13–10.15 必须 `<5`（`macosx_10_13_x86_64`），
+macOS 12 可 `<5.12`，13+ 可放开；统一封顶 `<5` 三套系统都能装，故 requirements 用保守写法。
+**缺这些包不会阻止启动**，PDF 自动走「pypdf 文本层 → sips 首页」降级链并明确标注。
+
+### 9. 验证与如实说明
+
+新增 `tests/test_supp_v0_5_16.py`：workdir 文案、全屏白底、懒加载 + 空闲节流、上传竞态、
+重连退避、MathJax 宏、vision 工具/SYSTEM、1920 归一化、缓存命中、p2 提示词、502 重试、
+PDF 逐页分类与截断、失败占位、异步上传端点。全套 **Mojave 302 passed / 1 skipped、CentOS 363 passed / 1 skipped**，
+内联 script `node --check` 全过，真起服务 + 本地假 VLM 端到端通过。
+
+**如实说明**：① 无头浏览器下载被 403 挡，全屏白底的实际观感、公式排版、7 图同屏
+**未做真浏览器目视验证**，建议实机各看一眼；② PDF 文本层 0.8 可读占比阈值是在自制
+测试件上验的，真实中文业务 PDF 建议拿 3–5 份校准；③ `pypdfium2` 在 CentOS 7.6 上能否
+装上取决于 glibc/manylinux 标签，装不上就走降级链，功能不挂；④ 异步解析的结果靠
+前端轮询（1.5s × 最多 120s），不做 WebSocket；⑤ 升级后**强刷**（前端 JS/CSS 变了）。
+
+## v0.5.15 · Mermaid 多图渲染修复 / LaTeX / VLM 多模态入口（两分支同步）
+
+实机反馈三条一起落地，**应用版本号从 0.5.14 提升到 0.5.15**；`SCHEMA_VERSION` 仍为 6，
+`harness.db` 不用动，旧会话的归档数据继续可读。
+
+### 1. 依据《mojave-harness 架构图》连续画 7 张图时的挤位与空白（确认需要修）
+
+诊断文档列的四个缺陷都成立，不是「图语法写错」：
+
+1. `mmRenderIn` 用 `forEach` 并发调 `mermaid.run` —— Mermaid 会在 body 上插临时测量节点，
+   多张同时跑会互相污染 `clientWidth`，量出的比例偏小，于是图被压扁、相邻块高度错位，
+   表现就是「图 2 里混进了图 3」。
+2. `<details>` 的 `toggle` 同帧就量宽，内容还没布局完，`clientWidth` 可能是 0 或旧值。
+3. `mmFit` 把宽高比极端的图硬缩到块宽：图 6 的 `viewBox` 是 `0 0 3026 372`（约 8:1），
+   压到 823px 后字高只剩约 4px，看起来像「空白」，其实图已经画出来了。
+4. `ARCH_RENDER_MAX` 截断后没有续画；`data-done` 在渲染前就置位且无超时，一旦 `run`
+   挂起就永久卡住、也不重试。
+
+修法（采纳诊断文档的建议，并补上「队列空时续画」）：
+
+- 抽出 `mmRenderOne()` + `_mmQueue` / `_mmBusy` **串行队列**：一张画完、量完再画下一张，
+  防抖重复进场也不会并发。
+- `toggle` 改成**双层 `requestAnimationFrame`** 后再渲染；`mmFit` 遇到宽度为 0 等一帧重试。
+- 新增 `MM_ASPECT_LIMIT=3.5` / `MM_MIN_SCALE=0.45`：极宽图不再压扁，超出部分交给已有的
+  `overflow:auto` 横向滚动，并提示「图较宽，可横向滚动或点击全屏查看」。图 6 由 823px
+  变 1362px，字高约 7px。
+- `MM_TIMEOUT=5000` 兜底：超时回退源码 + 红字，`data-done="err"` 不再死循环重试；
+  批次超限的图在队列清空后**自动续画**，`ARCH_RENDER_MAX` 这才成为真正的分批上限。
+
+### 2. LaTeX 公式（原来不支持，最小代价实现）
+
+- 新增 `static/mathjax-3.2.2-tex-svg.js`（2,108,580 字节，MathJax 3.2.2，Apache-2.0，
+  许可正文在 `static/MATHJAX-LICENSE.txt`），`/static/{name}` 白名单加一项；文件名带版本
+  破浏览器缓存。**纯本地文件，断网可用，不打任何 CDN。**
+- 支持行内 `$E=mc^2$` / `\(…\)` 与独占一行 `$$…$$` / `\[…\]`。
+  公式片段先由 `protectMath()` 抠出来占位，避免 `inlineMd()` 把 `_`、`*`、`\` 当强调语法吃掉；
+  `esc()` 之后原样放回，安全口径不变。
+- `renderMathIn(root)` 带 120ms 防抖、等 `MathJax.startup.promise` 后定向排版，
+  流式回答 / 归档卡展开 / 历史回放 / 主题切换都覆盖；SVG 用 `currentColor` 跟随深浅主题。
+
+### 3. VLM 多模态入口（OpenAI 兼容）
+
+- 新增 `harness/vlm.py`。配置：`VLM_BASE_URL`、`VLM_MODEL`（设置页「模型」段）、
+  `VLM_AUTO` / `VLM_TIMEOUT` / `VLM_MAX_MB` / `VLM_PROMPT`；
+  **`VLM_API_KEY` 由启动环境变量传入**（也可在设置页密钥区临时填），
+  与 `DEEPSEEK_API_KEY` 一样进 `SECRET_KEYS`：不落库、不回传前端。
+- 上传图片或 PDF 后自动调用 `/v1/chat/completions`：本地文件以 `data:…;base64` 内嵌
+  `image_url` 下发（示例里的格式），服务端无需反连本机；请求走 `harness.net` 的
+  「直连优先、连不上换代理」语义，不新开出网通道。
+- 解析结果作为一条带 `[VLM 附件解析]` 前缀的 user 消息写回会话：主模型下一轮能看到，
+  刷新页面也在；前端换成「附件解析 · VLM」标题并用 Markdown（含公式/图）渲染。
+  另有 `POST /vlm/parse/{sid}` 手动重解析，附件条上有「VLM 解析」按钮。
+- **不改** `prompt.py` / `agent.py` / SSE 事件种类 / DB schema。VLM 没配或解析失败时
+  上传照常成功，只是多一条错误提示，不影响原有链路。
+
+### 4. 部署与验证
+
+```bash
+# 启动前把 VLM 密钥放进环境变量（示例）
+export VLM_API_KEY='sk-****************'
+# 设置页「模型」段填：
+#   VLM_BASE_URL = http://113.59.64.88:8087/v1
+#   VLM_MODEL    = qwen3-vl-8b
+```
+
+新增 `tests/test_supp_vlm_latex.py`，全套 **Mojave 277 passed / 1 skipped**、
+**CentOS 338 passed / 1 skipped**；所有内联 script `node --check` 通过；
+真起服务跑通上传图片 → 本地假 VLM → 解析结果入会话、`/static` 返回 MathJax、
+`/health` 版本号，CentOS `/harness` 子路径同样通过。
+
+**如实说明**：① 无头浏览器下载被 403 挡了，7 张图同屏、极宽图横向滚动与公式排版没做真浏览器
+目视验证，建议按原架构图文档再贴一次确认；② PDF 以 `data:application/pdf;base64` 下发，
+是否接受取决于具体 VLM 网关，不支持就转成图片再传，接口会明确报错；③ 单文件默认上限
+12MB、超时 60s，可在设置页调；④ 升级后请强刷（MathJax 是新增静态文件）。
 
 ## v0.5.14 · 会话记录展示收尾（两分支同步）
 
@@ -210,7 +637,7 @@ job 轮询豁免、参数预览截断）。全套 **233 passed / 1 skipped**（2
 | 12.6 | 文档重组（README / LICENSE / docs 三份） | 文档 |
 | 12.7 | 搜索页 / 规则页 / 审批卡界面精简（实机反馈 11 条） | 界面 |
 
-> 逐轮的功能盘点、实现依据与完成度打分见根目录 `简版PRD.md` 第 26–33 节；本文件只记发布过程。
+> 逐轮的功能盘点、实现依据与完成度打分见 `docs/prd-summary.md` 第 26–33 节；本文件只记发布过程。
 
 ---
 

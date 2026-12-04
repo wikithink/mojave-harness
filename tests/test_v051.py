@@ -227,7 +227,7 @@ def test_frontend_v051_static_contract():
     # 1) 工作目录行 + 输入框与 #log 同一个 flex 列，footer 不再 fixed
     assert ".chatcol{flex:1" in html and "footer{position:static" in html
     assert '<div class="chatcol">' in html and "footer><div class=\"fbox\">" in html
-    assert "#log{flex:1;min-height:0;overflow:auto;padding:16px 18px 10px" in html  # v0.5.14/0.6.2 同版本补充：底 padding 20→10px
+    assert "#log{flex:1;min-height:0;overflow:auto;padding:16px 18px 10px" in html  # v0.6.5/0.6.2 同版本补充：底 padding 20→10px
     assert "position:fixed;bottom:0;left:247px" not in html
     assert "function fitOverlays(" in html and "--footer-h" in html
     # 3) 附件清单右下浮层，窄屏回落

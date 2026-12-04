@@ -117,7 +117,9 @@ def test_stream_chat_drops_effort_on_400(monkeypatch):
 
 def test_frontend_v057_static_contract():
     html = (Path(__file__).resolve().parent.parent / "index.html").read_text(encoding="utf-8")
-    assert "'模型':['DS_MODEL','DS_BASE_URL','THINKING','REASONING_EFFORT','SUMMARIZE_MODEL']" in html
+    assert "'模型':['DS_MODEL','DS_BASE_URL','THINKING','REASONING_EFFORT','SUMMARIZE_MODEL'," in html
+    assert "'VLM_BASE_URL','VLM_MODEL','VLM_TIMEOUT','VLM_MAX_MB','VLM_PROMPT'" in html
+    assert "'VLM_AUTO'" not in html   # 上传不再自动解析，设置页去掉这个失效开关
     assert "const REASONING_EFFORTS=['low','medium','high'];" in html
     assert "REASONING_EFFORT:'推理强度（reasoning_effort）'" in html
     assert "else if(k==='REASONING_EFFORT')inp=`<select" in html

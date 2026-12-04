@@ -262,8 +262,8 @@ def test_repeat_tracker_preview_is_capped():
 
 def test_version():
     import harness
-    assert harness.__version__ == "0.5.14"
-    assert 'version="0.5.14"' in (ROOT / "app.py").read_text(encoding="utf-8")
-    assert "v0.5.14 · © 2026" in (ROOT / "index.html").read_text(encoding="utf-8")
+    assert harness.__version__ == "0.6.5"
+    assert 'version="0.6.5"' in (ROOT / "app.py").read_text(encoding="utf-8")
+    assert "v0.6.5 · © 2026" in (ROOT / "index.html").read_text(encoding="utf-8")
     assert (ROOT / "harness/prompt.py").is_file()
     assert (ROOT / "docs/prompt-notes.md").is_file()

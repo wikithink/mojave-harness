@@ -24,7 +24,7 @@ def test_health_and_config():
     async def impl():
         async with client() as c:
             j = (await c.get("/health")).json()
-            assert j["version"] == "0.5.14" and j["tools"] == 11
+            assert j["version"] == "0.6.5" and j["tools"] == 15
             assert j["schema_version"] == db.SCHEMA_VERSION
             cfg = (await c.get("/config")).json()
             assert "DEEPSEEK_API_KEY" not in cfg and "has_api_key" in cfg

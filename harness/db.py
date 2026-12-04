@@ -15,7 +15,7 @@ from typing import Any
 
 from . import config
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_meta(version INTEGER);
@@ -62,6 +62,12 @@ CREATE INDEX IF NOT EXISTS idx_audit_sid ON audit_log(sid, id DESC);
 -- 只是辅助记录，绝不参与 guard 判定。
 CREATE TABLE IF NOT EXISTS ai_reviews(
     approval_id TEXT PRIMARY KEY, command_redacted TEXT, verdict TEXT, created_at REAL);
+-- v0.5.16 / v0.6.4：VLM 识别结果缓存。key = sha256(规范化字节):model:prompt版本:mode:page
+-- 老库开库自动建表（CREATE TABLE IF NOT EXISTS），不搬运任何数据。
+CREATE TABLE IF NOT EXISTS vlm_cache(
+    key TEXT PRIMARY KEY, text TEXT NOT NULL, kind TEXT, model TEXT,
+    ms INTEGER, created_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_vlm_cache_created ON vlm_cache(created_at);
 """
 
 # 老库补列（幂等）
@@ -190,8 +196,14 @@ def _cleanup_events() -> None:
     days = int(config.cfg("EVENT_RETENTION_DAYS"))
     if days <= 0:
         return
+    # 状态型事件不能清：file_uploaded / file_deleted 是附件清单的唯一数据源，
+    # artifact 是「生成文件」登记的产出。删掉它们会让开了保留期的用户
+    # 一觉醒来附件列表和下载快链全空。只清流式/审计类的过程事件。
+    keep = ("file_uploaded", "file_deleted", "artifact")
     with DB_LOCK, _db:
-        _db.execute("DELETE FROM events WHERE ts < ?", (time.time() - days * 86400,))
+        _db.execute(
+            "DELETE FROM events WHERE ts < ? AND kind NOT IN (?,?,?)",
+            (time.time() - days * 86400, *keep))
 
 
 def load_saved_config() -> None:
@@ -363,6 +375,39 @@ def last_event(sid: str) -> int:
 
 
 @db_safe
+def session_uploads(sid: str) -> list[str]:
+    """本会话仍存在的上传附件相对路径（供运行时上下文列出，模型才知道该调哪个 path）。"""
+    seen: list[str] = []
+    gone: set[str] = set()
+    for e in events_since(sid, 0):
+        k = e.get("kind")
+        path = str((e.get("payload") or {}).get("path") or "")
+        if not path:
+            continue
+        if k == "file_uploaded":
+            seen.append(path)
+        elif k == "file_deleted":
+            gone.add(path)
+    return [x for x in seen if x not in gone]
+
+
+def vision_results_for_sid(sid: str) -> list[dict]:
+    """指令驱动解析的结果卡（events.kind='vision_result'），供 /history 挂回用户气泡下。"""
+    with DB_LOCK:
+        rows = _db.execute("SELECT seq,ts,payload FROM events WHERE sid=? "
+                           "AND kind='vision_result' ORDER BY seq", (sid,)).fetchall()
+    out: list[dict] = []
+    for row in rows:
+        try:
+            o = json.loads(row["payload"])
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(o, dict):
+            o["seq"], o["ts"] = row["seq"], row["ts"]
+            out.append(o)
+    return out
+
+
 def archives_for_sid(sid: str) -> list[dict]:
     """压缩时归档的早期消息（events.kind='archive'），供 /history 折叠展示。
 
@@ -753,3 +798,30 @@ def orphan_upload_paths(sid: str) -> list[str]:
     return [p for p in added if p.startswith("uploads/") and ".." not in p
             and p.count("/") == 1 and p not in used_elsewhere]
 
+
+
+# ---------------------------------------------------------------- VLM 识别结果缓存（v0.5.16 / v0.6.4）
+
+@db_safe
+def vlm_cache_get(key: str) -> dict | None:
+    """命中返回 {text, kind, model, ms}，未命中返回 None。"""
+    with DB_LOCK:
+        row = _db.execute(
+            "SELECT text, kind, model, ms FROM vlm_cache WHERE key=?", (key,)).fetchone()
+    if not row:
+        return None
+    return {"text": row["text"], "kind": row["kind"],
+            "model": row["model"], "ms": row["ms"]}
+
+
+@db_safe
+def vlm_cache_put(key: str, text: str, *, kind: str = "image",
+                  model: str = "", ms: int = 0) -> None:
+    """写入并顺带清理过期行。VLM_CACHE=False 时调用方不进来。"""
+    days = int(config.cfg("VLM_CACHE_DAYS") or 0)
+    cutoff = time.time() - max(0, days) * 86400
+    with DB_LOCK, _db:
+        _db.execute("INSERT OR REPLACE INTO vlm_cache(key,text,kind,model,ms,created_at) "
+                    "VALUES(?,?,?,?,?,?)", (key, text, kind, model, ms, time.time()))
+        if days > 0:
+            _db.execute("DELETE FROM vlm_cache WHERE created_at < ?", (cutoff,))

@@ -829,9 +829,9 @@ def test_frontend_v041_static_contract():
     # 5) 昼夜切换
     assert 'id="btnTheme"' in html and 'function applyTheme(' in html
     assert 'html[data-theme="light"]' in html and "localStorage.getItem('mh-theme2')" in html
-    # 6) 侧栏 1.2 倍 + 标题 15 字截断
+    # 6) 侧栏 1.2 倍 + 标题 20 字截断（v0.6.5/0.6.4 同版本修订）
     assert "aside{width:247px" in html and ".hbrand{width:247px" in html
-    assert "function truncateTitle(" in html and "a.length>15" in html
+    assert "function truncateTitle(" in html and "a.length>20?a.slice(0,20)" in html
     # 7) 不再显示刺眼兜底文案
     assert "模型未返回" not in html and "已用首句兜底" not in html
     assert "refreshSessions();break;   // 左侧列表即反馈" in html
