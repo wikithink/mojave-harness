@@ -99,7 +99,10 @@ const A=(x,m)=>{if(!x)throw new Error(m)};
 
 def test_artifact_stream_refreshes_file_panel_without_reload():
     h = _html()
-    assert "case 'artifact': setFilesCollapsed(false);renderSessionFiles();break;" in h
+    # v0.6.5 修订（七）：窄屏附件是会话流内块，产出事件不再打断用户手动收起的状态；
+    # PC 右下浮层仍自动展开。两端都无条件刷新面板，语义「无需刷新页面」不变。
+    assert "case 'artifact': if(!(typeof filesInFlow==='function'&&filesInFlow()))setFilesCollapsed(false);renderSessionFiles();break;" in h
+    assert "function filesInFlow(){" in h and "(max-width:1200px)" in h
     assert "refreshSessions();renderSessionFiles();   // 轮次结束兜底" in h
     ag = (ROOT / "harness/agent.py").read_text(encoding="utf-8")
     assert 'await emit(run, "artifact", {' in ag

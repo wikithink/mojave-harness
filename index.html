@@ -472,19 +472,31 @@ body[data-files-collapsed="0"] .sessionfiles{bottom:calc(var(--footer-h, 170px) 
 body[data-files-collapsed="1"] .sessionfiles{display:none}
 body[data-view="panel"] .filepeek{display:none}
 html[data-theme="light"] .filepeek{background:#fff;box-shadow:0 6px 20px rgba(30,45,70,.18)}
-  /* 窄屏没有右侧空白：附件清单回到会话流里 */
+  /* 窄屏没有右侧空白：附件清单回到会话流末尾，作为流内块随消息一起排列 */
   @media(max-width:1200px){
     .sessionfiles{position:static;width:auto;max-height:none;box-shadow:none;margin:0 0 12px}
-  /* 移动端附件在正文流里，不遮挡视线，不做自动收缩 */
+  /* 流内块不做自动收缩：默认展开；收起时只留标题行，按钮随时可再点开 */
   body[data-files-collapsed="1"] .sessionfiles{display:block}
+  body[data-files-collapsed="1"] .sessionfiles .sfitem,
+  body[data-files-collapsed="1"] .sessionfiles .sfh2{display:none}
+  body[data-files-collapsed="1"] .sessionfiles .sfh{margin-bottom:0}
   .filepeek{display:none!important}
   }
 </style>
 <style>
   /* Mermaid：```mermaid 代码块渲染成图。运行时是本地静态文件（v11.17.2），不打任何 CDN。 */
   /* 图上不缩放成容器宽：SVG 按自然尺寸画，超出时容器横竖滚动；点击图片可全屏放大。 */
-  .md .mermaid-block{margin:0 0 10px;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:auto;text-align:center}
+  .md .mermaid-block{position:relative;margin:0 0 10px;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:auto;text-align:center}
   .md .mermaid-block svg{max-width:none!important;height:auto;cursor:zoom-in;display:block;margin:0 auto}
+/* 图块右上角固定下载角标：不随鼠标（zoom-in 光标）移动，裸图标、无边框、无标题行 */
+.md .mermaid-block .mmdl{position:absolute;top:6px;right:8px;z-index:2;display:none;
+  cursor:pointer;border:0;background:none;padding:2px 5px;opacity:.7;
+  font:14px/1.2 ui-sans-serif,system-ui,sans-serif;font-weight:400;color:var(--dim)}
+.md .mermaid-block[data-done="1"] .mmdl{display:block}
+.md .mermaid-block .mmdl:hover{opacity:1;color:var(--acc)}
+html[data-theme="light"] .md .mermaid-block .mmdl{color:#40506a}
+/* 触屏没有 hover：移动端不在图块上放角标，只走全屏工具条里的 ⬇ PNG */
+@media(hover:none),(max-width:760px){.md .mermaid-block .mmdl{display:none!important}}
   .md .mermaid-block .mermaid-err{color:var(--err);font:12px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;text-align:left}
   .md .mermaid-block pre{margin:6px 0 0;text-align:left;white-space:pre-wrap;word-break:break-word;cursor:auto}
   /* 全屏看图：遮罩层里放 SVG 克隆，滚轮 / 按钮缩放，Esc 或点空白关闭 */
@@ -656,6 +668,11 @@ function fitOverlays(){
 // ---------------------------------------------------------------- 附件：正文常驻清单 + 删除
 let filesEpoch=0;
 let fileTimer=null;
+// 窄屏（含手机）：附件面板是会话流里的块，不是右下浮层。断点与 CSS 保持一致。
+function filesInFlow(){
+  return typeof window!=='undefined'&&!!window.matchMedia&&
+         window.matchMedia('(max-width:1200px)').matches;
+}
 function syncFilePeek(){
   const b=$('#filePeek');if(!b||!document.body||!document.body.dataset)return;
   const collapsed=document.body.dataset.filesCollapsed==='1';
@@ -690,12 +707,18 @@ function ensureFilePeek(n){
 function setFilesCollapsed(on){
   if(document.body&&document.body.dataset)document.body.dataset.filesCollapsed=on?'1':'0';
   syncFilePeek();
+  // 流内块收起时标题行仍常驻：把按钮换成「展开」，随时可再点开
+  var bx=(typeof $==='function')?$('#sessionFiles'):null;
+  var btn=bx&&bx.querySelector&&bx.querySelector('.sfhide');
+  if(btn){btn.textContent=on?'展开 ▾':'收起 ✕';btn.title=on?'展开附件列表':'立即收起附件列表';}
 }
 function armFileCollapse(box){
   clearTimeout(fileTimer);
-  if(typeof window!=='undefined'&&window.matchMedia&&
-     window.matchMedia('(max-width:760px)').matches){
-    setFilesCollapsed(false);return;                 // 移动端附件在正文流里，不收缩
+  if(filesInFlow()){
+    // 首次进入窄屏时显式落一个「展开」；之后一律保留用户手动切换的状态
+    if(document.body&&document.body.dataset&&!document.body.dataset.filesCollapsed)
+      document.body.dataset.filesCollapsed='0';
+    return;                 // 流内块：不自动收缩，也保留用户当前的展开 / 收起状态
   }
   setFilesCollapsed(false);
   fileTimer=setTimeout(function(){setFilesCollapsed(true);},10000);
@@ -724,8 +747,16 @@ async function renderSessionFiles(){
   const h=document.createElement('div');h.className='sfh';
   h.innerHTML='本会话附件 · '+items.length+'<button type="button" class="sfhide" title="立即收起附件列表">收起 ✕</button>';
   h.querySelector('.sfhide').onclick=function(e){
+    e.stopPropagation();
+    if(document.body&&document.body.dataset&&document.body.dataset.filesCollapsed==='1'){
+      setFilesCollapsed(false);return;      // 收起态再点 = 展开，随时双向
+    }
     e.stopPropagation();clearTimeout(fileTimer);setFilesCollapsed(true);
   };
+  if(document.body&&document.body.dataset&&document.body.dataset.filesCollapsed==='1'){
+    h.querySelector('.sfhide').textContent='展开 ▾';
+    h.querySelector('.sfhide').title='展开附件列表';
+  }
   box.appendChild(h);
   items.forEach(f=>{
     const d=document.createElement('div');d.className='sfitem';
@@ -759,7 +790,10 @@ async function renderSessionFiles(){
       box.appendChild(d);
     });
   }
-  thread.insertBefore(box,thread.firstChild);
+  // 窄屏：作为会话流里最后一个块，跟在气泡后面；PC：右下浮层，DOM 位置不影响显示
+  var flow=(typeof filesInFlow==='function')&&filesInFlow();
+  if(flow&&thread.appendChild)thread.appendChild(box);
+  else thread.insertBefore(box,thread.firstChild);
   ensureFilePeek(items.length+arts.length);armFileCollapse(box);
 }
 async function delUpload(path,note){
@@ -1066,6 +1100,98 @@ function mmNatural(svg){
   var h=(svg.height&&svg.height.baseVal&&svg.height.baseVal.value)||0;
   return (w>0&&h>0)?{w:w,h:h}:null;
 }
+
+// ---------------------------------------------------------------- Mermaid 导出 PNG
+// 屏幕上的 SVG 被 mmFit() 改过 width/height/style，导出时按 viewBox 恢复自然尺寸。
+// 纯前端：不调后端、不联网、不加依赖；blob 下载不受 /harness 子路径影响。
+var MM_PNG_MAX_SIDE=8192;       // canvas 单边上限，超宽图自动降倍率
+var MM_PNG_SCALE=2;             // 默认 2x 高清
+function mmFileName(){
+  var d=new Date(),p=function(x){return String(x).padStart(2,'0');};
+  return 'mermaid-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+
+         p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'.png';
+}
+// 渲染完成后在图块右上角放一枚裸图标：固定在角上，不随鼠标移动；无标题行、无边框。
+// 折叠卡里没渲染 / 流式重建时由 [data-done="1"] 的 CSS 控制隐藏，点了不会给空图。
+function mmEnsureDl(box){
+  if(!box||!box.querySelector||!box.querySelector('svg'))return;
+  if(box.querySelector('.mmdl'))return;
+  var b=document.createElement('b');
+  b.className='mmdl';b.setAttribute('role','button');
+  b.title='下载 PNG';b.textContent='⬇';
+  box.appendChild(b);
+}
+// 把 DOM 里的 SVG 变成自包含、无外链、无 foreignObject 的 SVG 文本。
+// foreignObject 在 Chromium/Safari 里会让 canvas 拒绝导出或画成空白，必须转成 <text>。
+function mmSvgString(svg){
+  var c=svg.cloneNode(true);
+  c.removeAttribute('style');c.removeAttribute('width');c.removeAttribute('height');
+  var nat=mmNatural(c)||{w:1200,h:800};
+  c.setAttribute('width',String(nat.w));c.setAttribute('height',String(nat.h));
+  c.setAttribute('xmlns','http://www.w3.org/2000/svg');
+  c.setAttribute('xmlns:xlink','http://www.w3.org/1999/xlink');
+  var dark=document.documentElement.dataset.theme!=='light';
+  var ink=dark?'#e6e9ef':'#1f2733';
+  Array.prototype.forEach.call(c.querySelectorAll('foreignObject'),function(fo){
+    var t=c.ownerDocument.createElementNS('http://www.w3.org/2000/svg','text');
+    var x=parseFloat(fo.getAttribute('x')||'0')||0,
+        y=parseFloat(fo.getAttribute('y')||'0')||0,
+        w=parseFloat(fo.getAttribute('width')||'0')||0,
+        h=parseFloat(fo.getAttribute('height')||'0')||0;
+    t.setAttribute('x',String(x+w/2));t.setAttribute('y',String(y+h/2));
+    t.setAttribute('text-anchor','middle');t.setAttribute('dominant-baseline','central');
+    t.setAttribute('font-size','16');
+    t.setAttribute('font-family','ui-sans-serif,system-ui,sans-serif');
+    t.setAttribute('fill',ink);
+    t.textContent=(fo.textContent||'').replace(/\s+/g,' ').trim();
+    if(fo.parentNode)fo.parentNode.replaceChild(t,fo);
+  });
+  // 外链资源会污染 canvas：只保留 data: 内嵌图，其余移除
+  Array.prototype.forEach.call(c.querySelectorAll('image'),function(im){
+    var href=im.getAttribute('href')||im.getAttribute('xlink:href')||'';
+    if(href&&href.indexOf('data:')!==0&&im.parentNode)im.parentNode.removeChild(im);
+  });
+  // 独立 SVG 里页面 CSS 变量 / currentColor 会失效：补一条字体与颜色兜底
+  var st=c.ownerDocument.createElementNS('http://www.w3.org/2000/svg','style');
+  st.textContent='svg{color:'+ink+';font-family:ui-sans-serif,system-ui,sans-serif}';
+  c.insertBefore(st,c.firstChild);
+  return new XMLSerializer().serializeToString(c);
+}
+window.mmDownloadPng=function(svg){
+  if(!svg)return;
+  var s;
+  try{s=mmSvgString(svg);}catch(e){toast('PNG 导出失败：SVG 处理出错','err');return;}
+  var nat=mmNatural(svg)||{w:1200,h:800};
+  var k=Math.min(MM_PNG_SCALE,MM_PNG_MAX_SIDE/Math.max(nat.w,nat.h));
+  k=Math.max(.1,k);
+  var w=Math.max(1,Math.round(nat.w*k)),h=Math.max(1,Math.round(nat.h*k));
+  var url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);
+  var img=new Image();
+  img.onload=function(){
+    try{
+      var cv=document.createElement('canvas');cv.width=w;cv.height=h;
+      var cx=cv.getContext('2d');
+      if(!cx)throw new Error('canvas 不可用');
+      // 白天纯白底、夜晚取 --bg 深色；SVG 本身无背景，不铺会导出透明图
+      cx.fillStyle=(document.documentElement.dataset.theme==='light')?'#ffffff':'#0f1218';
+      cx.fillRect(0,0,w,h);
+      cx.drawImage(img,0,0,w,h);
+      var done=function(blob){
+        if(!blob){toast('PNG 导出失败：浏览器拒绝导出','err');return;}
+        var u=URL.createObjectURL(blob),a=document.createElement('a');
+        if('download' in a){
+          a.href=u;a.download=mmFileName();document.body.appendChild(a);a.click();a.remove();
+        }else window.open(u,'_blank');        // iOS Safari 兜底
+        setTimeout(function(){URL.revokeObjectURL(u);},3000);
+        toast('已下载 PNG');
+      };
+      if(cv.toBlob)cv.toBlob(done,'image/png');else done(null);
+    }catch(e){toast('PNG 导出失败：'+String(e&&e.message||e),'err');}
+  };
+  img.onerror=function(){toast('PNG 导出失败：SVG 无法解码（可能含外部资源）','err');};
+  img.src=url;
+};
+
 function mmFit(box){
   var svg=box.querySelector('svg');
   if(!svg)return;
@@ -1089,6 +1215,7 @@ function mmFit(box){
   }else if(!box.title)box.title='点击全屏查看';
 }
 function mmFitLater(box){
+  mmEnsureDl(box);
   mmFit(box);
   requestAnimationFrame(function(){mmFit(box);});  // 渲染完当帧字体/布局未必就绪，下一帧再量一次
   if(window._mmRO){try{window._mmRO.observe(box);}catch(e){}}
@@ -1223,6 +1350,7 @@ window.addEventListener('load',function(){if(window.renderMermaid)window.renderM
       '<button class="tiny" data-z="reset" title="原始大小">1:1</button>'+
       '<button class="tiny" data-z="in" title="放大">＋</button>'+
       '<button class="tiny" data-z="fit" title="缩放到窗口">适应窗口</button>'+
+      '<button class="tiny" data-z="png" title="下载 PNG">⬇ PNG</button>'+
       '<button class="tiny" data-z="close" title="关闭">✕ 关闭</button></div>'+
       '<div class="mzstage"></div>';
     document.body.appendChild(ov);
@@ -1230,6 +1358,7 @@ window.addEventListener('load',function(){if(window.renderMermaid)window.renderM
       var z=e.target.getAttribute&&e.target.getAttribute('data-z');
       if(!z){if(e.target===ov||e.target.className==='mzstage')close();return;}
       if(z==='close'){close();return;}
+      if(z==='png'){if(svg&&window.mmDownloadPng)window.mmDownloadPng(svg);return;}
       if(z==='in')scale=Math.min(8,scale*1.25);
       else if(z==='out')scale=Math.max(.1,scale/1.25);
       else if(z==='reset')scale=1;
@@ -1277,6 +1406,14 @@ window.addEventListener('load',function(){if(window.renderMermaid)window.renderM
     st.scrollTop=0;
   }
   document.addEventListener('click',function(e){
+    // 右上角固定角标：直接导出，别顺手把全屏层也打开
+    var d=e.target.closest&&e.target.closest('.mmdl');
+    if(d){
+      var blk=d.closest&&d.closest('.mermaid-block');
+      var s9=blk&&blk.querySelector('svg');
+      if(s9&&window.mmDownloadPng)window.mmDownloadPng(s9);
+      return;
+    }
     var b=e.target.closest&&e.target.closest('.mermaid-block');
     if(!b||!b.closest('.md')||!b.querySelector('svg'))return;
     open(b);
@@ -1475,7 +1612,7 @@ function render(kind,p){
       attachVlmCard(p.text||'',{path:p.path,last:LAST_USER_EL,
                                 truncated:!!p.truncated,ts:p.ts,
                                 started_at:p.started_at,finished_at:p.finished_at,ms:p.ms});break;
-    case 'artifact': setFilesCollapsed(false);renderSessionFiles();break;
+    case 'artifact': if(!(typeof filesInFlow==='function'&&filesInFlow()))setFilesCollapsed(false);renderSessionFiles();break;
 case 'file_uploaded': uploadNote(p.path,p.size);renderSessionFiles();break;
     case 'session_title':
       refreshSessions();break;   // 左侧列表即反馈，不在会话流里插说明文字

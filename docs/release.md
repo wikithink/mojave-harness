@@ -4,6 +4,45 @@
 
 ---
 
+## v0.6.5 · 同版本修订（七）：Mermaid 导出 PNG + 窄屏附件面板（版本号不变，两分支同步）
+
+> 编号说明：Mojave 上一节是（五），（六）是 CentOS 单独的部署配置集中化；本轮两分支一起改，统一记（七）。
+
+1. **图可以下载成 PNG**。主入口放在全屏放大层工具条（`⬇ PNG`，与 ＋ / － / 1:1 / 适应窗口并列）；
+   快捷入口是图块 **hover 时右上角固定的裸 ⬇ 角标**——不新增标题行、不加边框文字、不随鼠标移动
+   （原来那个「随鼠标的放大图标」其实是 `cursor:zoom-in` 光标，保持原样）。触屏没有 hover，
+   移动端只保留全屏层那个按钮。折叠的归档卡 / 流式未完成时角标由 `[data-done="1"]` 控制隐藏，
+   点了不会给空图。
+2. **纯前端实现，零后端 / 零依赖 / 零联网**：把 DOM 里现成的 SVG 克隆 → 按 `viewBox` 恢复自然尺寸
+   （剥掉 `mmFit()` 写入的屏幕 width/height/style）→ `XMLSerializer` → data URI → `Image` →
+   `canvas.toBlob('image/png')` → `a.download`。blob 下载不拼路径，`/harness` 子路径部署不受影响；
+   文件名固定 ASCII（`mermaid-YYYYMMDD-HHmmss.png`）。
+3. **四个导出坑都处理**：`foreignObject` 转成 `<text>`（Chromium/Safari 会因此拒绝导出或画成空白）；
+   非 `data:` 的外链 `<image>` 一律剥离（避免污染 canvas）；独立 SVG 补字体与 `currentColor` 兜底；
+   按主题铺底（白天纯白、夜晚 `#0f1218`），SVG 本身无背景，不铺会导出透明图。默认 2x 高清，
+   单边 8192px 上限自动降倍率——极宽图不会压回屏幕宽度，也不会撑爆 canvas。
+   iOS Safari 对 `a.download` 支持不干脆，加了 `window.open` 兜底。
+4. **窄屏附件面板流内化**。断点统一到 1200px：面板不再插在会话最前，而是 `appendChild` 到
+   `#thread` 末尾，跟在气泡后面；**默认展开**；收起时只隐藏列表项、标题行常驻，
+   「收起 ✕ / 展开 ▾」按钮**随时双向切换**（此前窄屏 CSS 强制 `display:block`，按钮点了没反应）。
+   `armFileCollapse()` 在窄屏不启动 10 秒计时器、也不改用户当前状态，`artifact` SSE 事件不再
+   打断手动收起。PC 右下浮层 + 自动收缩 + 📎 图标的行为一字未动。
+
+没动：路由数、工具数 15、`SCHEMA_VERSION` 7、`requirements.txt`、nginx / 登录 / 子路径、
+VLM / Office / MySQL、版本号 0.6.5。`harness.db` 不用动。
+
+**验证**：两分支各新增 `tests/test_mermaid_png.py` 5 例（静态契约、jsdom 真跑 SVG 自包含化 /
+角标注入 / 点击委托、Node 真跑窄屏位置与三次双向切换）。本轮**拿到了本地 Chromium**，
+补上了此前一直缺的真浏览器出图验收：含 7 个 `foreignObject` 的中文 flowchart 导出
+`991×348` / 455 色 / 纯白底 PNG；夜晚 6000px 极宽图导出 `8192×273`（倍率钳制生效）且角落为
+`#0f1218`。另在真实服务上用 390×844 触屏视口验证：角标按 `@media(hover:none)` 隐藏，
+点图进全屏后 `⬇ PNG` 可见并成功导出 `400×200` PNG。
+Mojave 391 passed / 1 skipped，CentOS 460 passed / 1 skipped，三形态真实服务冒烟、
+版本契约、内联 JS 语法、zip CRC 全过。
+
+如实说明：`foreignObject` 转 `<text>` 是有意取舍——保住「一定能出图」，但多行的富文本标签会
+合成单行居中、丢失局部加粗/颜色；要像素级还原屏幕观感需另走后端渲染，本版不做。
+
 ## v0.6.5 · 同版本修订（五）：文档布局规范化（版本号不变）
 
 按用户约定：**以后打包时，新增的 md 文档除 `README.md` 外一律放 `docs/` 下，且不得用中文命名**。
