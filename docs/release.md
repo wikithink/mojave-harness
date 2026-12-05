@@ -4,6 +4,38 @@
 
 ---
 
+## v0.6.5 · 同版本修订（八）：手机 Chrome 上记忆 / 技能编辑框占满整宽（版本号不变，两分支同步）
+
+**现象**：手机上「记忆」「技能」页里，标题输入框与内容 textarea 只有上方名称列表的一半宽，PC 正常。
+
+**真因**（两处叠加）：
+1. 基础规则 `.libwrap{display:flex;gap:14px;align-items:flex-start}` 在 PC 上是为左右两栏
+   顶部对齐；移动端把它改成 `flex-direction:column` 后，`align-items:flex-start` 变成
+   **水平方向不拉伸**，`.libedit` 收缩到 input / textarea 的固有宽度（约 184–188px）。
+   而 `.liblist` 有显式 `width:100%`，于是正好呈现「一半宽」。
+2. **Mojave 分支此前根本没有移动端这套规则**：390px 屏上仍是 230px 列表 + `flex:1` 编辑区
+   左右硬挤，比 CentOS 更窄。
+
+**修法**：
+- 基础层给 `.libedit input[type=text]` / `.libedit textarea` 补 `width:100%;max-width:100%;
+  box-sizing:border-box`，不再依赖父级 stretch。
+- 移动端断点里把 `.libwrap` 改成 `flex-direction:column;align-items:stretch;gap:10px`，
+  `.libedit{width:100%;min-width:0}`，`.liblist{width:100%}`；技能页的 `.skillpd` /
+  `.skillrefpre` 也补 `max-width:100%`。Mojave 同步补齐整套（含 240px 编辑框高度）。
+- 只改 CSS，DOM 结构、`renderLibrary()`、PC 布局、主题、保存逻辑一行未动。
+
+**验证**：本地 Chromium + playwright 真浏览器测量（390×844 触屏 / 1280×800 双视口，
+Mojave 根部署、CentOS 根部署、CentOS `/harness` 子路径三形态，记忆页与技能页各一遍）：
+修复后 `libwrap / liblist / libedit / #libName / #libText` **全部 346px**、无横向溢出、
+`align=stretch / dir=column`；技能页渐进披露区同样 346px。PC 保持 `wrap=900 / list=230 /
+edit=656`、编辑区内两框 656px、`align=flex-start / dir=row`，零回归。
+另注入旧规则做对照，输入框回落到 **184–188px**（约列表一半），确认测试确实抓得到这个 bug。
+两分支各新增 `tests/test_mobile_libedit.py` 4 例（基础显式宽度、移动端 stretch、
+规则不泄漏到 PC、DOM 结构未变）。playwright 不是应用依赖，浏览器测量脚本未写进测试套件。
+
+没动：路由数、工具数 15、`SCHEMA_VERSION` 7、`requirements.txt`、nginx / 登录 / 子路径、
+版本号 0.6.5。`harness.db` 不用动。
+
 ## v0.6.5 · 同版本修订（七）：Mermaid 导出 PNG + 窄屏附件面板（版本号不变，两分支同步）
 
 > 编号说明：Mojave 上一节是（五），（六）是 CentOS 单独的部署配置集中化；本轮两分支一起改，统一记（七）。

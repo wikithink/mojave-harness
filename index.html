@@ -101,8 +101,8 @@
   .libitem:hover b{opacity:1}
   .libitem b:hover{color:var(--err)}
   .libedit{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
-  .libedit input[type=text]{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;font:inherit;font-size:12px}
-  .libedit textarea{height:520px;flex:none;font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre;overflow:auto}
+  .libedit input[type=text]{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;font:inherit;font-size:12px;width:100%;box-sizing:border-box}
+  .libedit textarea{height:520px;flex:none;font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre;overflow:auto;width:100%;max-width:100%;box-sizing:border-box}
   .libedit.mem textarea{height:576px}     /* 记忆：约 30 行，带滚动条 */
   .libedit.skill textarea{height:518px}   /* 技能 SKILL.md：约 27 行 */
   .libedit .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -385,6 +385,15 @@ html[data-theme="light"] .tlr:hover{background:#eef2f7}
     .fbtns{width:66px}
     #log{padding:12px 12px 10px}
     .bar{display:none}
+    /* 记忆 / 技能：列表与编辑器上下排列，编辑区占满整宽（此前 Mojave 漏了这套，
+       390px 屏上仍是 230px 列表 + flex:1 编辑区，输入框被挤成一条窄缝） */
+    .libwrap{flex-direction:column;align-items:stretch;gap:10px}
+    .liblist{width:100%}
+    .libedit{width:100%;min-width:0}
+    .libedit textarea,.libedit.mem textarea,
+    .libedit.skill textarea{height:240px;font-size:13px}
+    .libedit .row{gap:6px}
+    .libedit .skillpd,.libedit .skillrefpre{max-width:100%;box-sizing:border-box}
   }
   /* ---------------- 白天主题：只换色板，不改任何布局与尺寸 ---------------- */
   html[data-theme="light"]{
